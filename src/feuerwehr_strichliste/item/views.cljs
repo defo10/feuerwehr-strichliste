@@ -100,7 +100,8 @@
     (set! (.-src img) tmp-url)))
 
 (defn- item-form [{:keys [initial existing-image-url submit-label on-submit]}]
-  (let [form (r/atom (merge {:item/type :food :item/name "" :item/price 0 :item/stock 0}
+  (let [form (r/atom (merge {:item/type :drink :item/name "" :item/price 0 :item/stock 0}
+                            ;; new-item seeds :item/type from the active tab; edit seeds from the item
                             (select-keys initial [:item/type :item/name :item/price :item/stock])))]
     (fn [{:keys [existing-image-url submit-label on-submit]}]
       (let [f @form]
@@ -109,7 +110,7 @@
          [:div.form-field
           [:label "Typ"]
           [:div.type-picker
-           (for [[value label] [[:food "Essen"] [:drink "Trinken"]]]
+           (for [[value label] [[:drink "Trinken"] [:food "Essen"]]]
              ^{:key value}
              [:label.type-option {:class (when (= (:item/type f) value) "selected")}
               [:input {:type      "radio"
@@ -233,8 +234,9 @@
             :on-click on-close}
            "Abbrechen"]]]))))
 
-(defn new-item-form [on-close]
-  [item-form {:submit-label "Hinzufügen"
+(defn new-item-form [default-type on-close]
+  [item-form {:initial      {:item/type default-type}
+              :submit-label "Hinzufügen"
               :on-submit    (fn [data]
                               (re-frame/dispatch [::events/item-create data])
                               (on-close))}])

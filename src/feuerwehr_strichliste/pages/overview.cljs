@@ -195,7 +195,9 @@
          [drawer {:open?    @drawer-open?
                   :on-close #(reset! drawer-open? false)
                   :title    "Neues Essen/Trinken"}
-          [new-item-form #(reset! drawer-open? false)]]
+          ;; mount fresh on open so the type seeds from the tab that was active when clicked
+          (when @drawer-open?
+            ^{:key tab} [new-item-form tab #(reset! drawer-open? false)])]
          [drawer {:open?    (some? @editing-item)
                   :on-close #(re-frame/dispatch [::item-events/close-edit])
                   :title    "Essen/Trinken bearbeiten"}
