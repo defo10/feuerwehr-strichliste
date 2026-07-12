@@ -45,7 +45,7 @@
         (re-frame/dispatch-sync [::item-events/show-receipt])
         (re-frame/dispatch-sync [::item-events/confirm-checkout])
         (let [db @rf-db/app-db]
-          (is (= -150 (get-in db [:snapshot :balances user-id])))
+          (is (= -150 (get-in db [:snapshot :users user-id :user/balance])))
           (is (= 9 (get-in db [:snapshot :items item-id :item/stock]))))))))
 
 (deftest food-item-created-without-stock
@@ -67,7 +67,7 @@
         (re-frame/dispatch-sync [::item-events/show-receipt])
         (re-frame/dispatch-sync [::item-events/confirm-checkout])
         (let [db @rf-db/app-db]
-          (is (= -80 (get-in db [:snapshot :balances user-id])))
+          (is (= -80 (get-in db [:snapshot :users user-id :user/balance])))
           (is (not (contains? (get-in db [:snapshot :items item-id]) :item/stock))))))))
 
 (deftest voiding-a-checkout-records-the-reviewer
@@ -85,7 +85,7 @@
                            (some #(when (= :checkout (:history/type %)) %)))]
             (is (= :voided (:history/status entry)))
             (is (= "Test" (:void/reviewed-by-name entry)))
-            (is (= 0 (get-in @rf-db/app-db [:snapshot :balances user-id])))))))))
+            (is (= 0 (get-in @rf-db/app-db [:snapshot :users user-id :user/balance])))))))))
 
 (deftest converting-drink-to-food-drops-stock
   (testing "editing a drink to type food removes its stock key"

@@ -22,15 +22,15 @@
 (def ^:private role-order   {:member 0 :kitchen 1 :admin 2})
 (def ^:private status-order {:active 0 :inactive 1})
 
-(defn- sort-value [col user all-balances]
+(defn- sort-value [col user]
   (case col
     :name    (some-> (:user/name user) str/lower-case)
     :role    (role-order (:user/role user))
     :status  (status-order (:user/status user))
-    :balance (get all-balances (:user/id user) 0)))
+    :balance (:user/balance user)))
 
-(defn- apply-sort [users {:keys [col dir]} all-balances]
-  (let [sorted (sort-by #(sort-value col % all-balances) users)]
+(defn- apply-sort [users {:keys [col dir]}]
+  (let [sorted (sort-by #(sort-value col %) users)]
     (if (= dir :desc) (reverse sorted) sorted)))
 
 (defn- toggle-sort [sort-state col]
@@ -71,7 +71,7 @@
       (str (format-price (:top-up/amount event)) suffix)
       "")))
 
-(defn- user-row [user all-balances can-manage? expanded-users anchor-id]
+(defn- user-row [user can-manage? expanded-users anchor-id]
   (let [expanded? (contains? @expanded-users (:user/id user))]
     [:tr (cond-> {:on-click #(swap! expanded-users
                                     (fn [s] (if (contains? s (:user/id user))
@@ -81,7 +81,7 @@
            anchor-id (assoc :id anchor-id
                             :style {:cursor "pointer" :scroll-margin-top "4rem"}))
      [:td (:user/name user)]
-     [:td (format-price (get all-balances (:user/id user) 0))]
+     [:td (format-price (:user/balance user))]
      [:td [role-cell user]]
      [:td [status-tag (:user/status user)]]
      [:td
@@ -158,12 +158,12 @@
                {:on-click #(reset! show-all? true) :style {:cursor "pointer"}}
                "Mehr anzeigen"])])]))))
 
-(defn- users-table [users all-balances can-manage? sort-state expanded-users items-map on-action]
+(defn- users-table [users can-manage? sort-state expanded-users items-map on-action]
   (let [name-sort? (= :name (:col @sort-state))
         make-row   (fn [user & [anchor-id]]
                      ^{:key (:user/id user)}
                      [:<>
-                      [user-row user all-balances can-manage? expanded-users anchor-id]
+                      [user-row user can-manage? expanded-users anchor-id]
                       (when (contains? @expanded-users (:user/id user))
                         [:tr.no-hover
                          [:td {:col-span 5}
@@ -199,7 +199,6 @@
 
 (defn users-page []
   (let [all-users      (re-frame/subscribe [::user-subs/all-users])
-        all-balances   (re-frame/subscribe [::subs/all-balances])
         editing-user   (re-frame/subscribe [::user-subs/editing-user])
         can-manage?    (re-frame/subscribe [::user-subs/can-manage-users?])
         items          (re-frame/subscribe [::item-subs/items])
@@ -217,7 +216,7 @@
             filtered     (if (str/blank? q)
                            base
                            (filter #(str/includes? (str/lower-case (:user/name %)) q) base))
-            users        (apply-sort filtered @sort-state @all-balances)
+            users        (apply-sort filtered @sort-state)
             name-sort?   (= :name (:col @sort-state))
             used-letters (when name-sort?
                            (set (map #(-> (:user/name %) first str/upper-case) users)))]
@@ -242,7 +241,7 @@
               [:span "Hinzufügen"]]
              [:span])]
           [:div {:style {:padding (if name-sort? "1.5rem 3.75rem 1.5rem 1.5rem" "1.5rem")}}
-           [users-table users @all-balances @can-manage? sort-state expanded-users @items-map
+           [users-table users @can-manage? sort-state expanded-users @items-map
             #(reset! drawer-state %)]]]
 
          (when name-sort?

@@ -19,13 +19,9 @@
 
 (re-frame/reg-sub
  ::current-user-balance
- (fn [db _]
-   (get-in db [:snapshot :balances (get-in db [:ui :current-user-id])] 0)))
-
-(re-frame/reg-sub
- ::all-balances
- (fn [db _]
-   (get-in db [:snapshot :balances])))
+ :<- [::current-user]
+ (fn [user _]
+   (get user :user/balance 0)))
 
 (re-frame/reg-sub
  ::activity-log

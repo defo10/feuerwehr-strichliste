@@ -25,6 +25,12 @@
    [:quantity   pos-int?]
    [:unit-price pos-int?]])
 
+;; a checkout always concerns at least one item — an empty checkout is meaningless
+(def CheckoutEntries
+  [:and
+   [:sequential CheckoutEntry]
+   [:fn {:error/message "a checkout must have at least one entry"} seq]])
+
 (defn- void-review-consistent?
   "A checkout's void review fields (who/when it was voided) are present exactly when the
   entry is voided: all three are set iff :history/status is :voided."
@@ -42,7 +48,7 @@
     [:history/timestamp string?]
     [:history/actor     string?]
     [:history/status    [:enum :active :voided]]
-    [:checkout/entries  [:sequential CheckoutEntry]]
+    [:checkout/entries  CheckoutEntries]
     ;; set together, exactly when the checkout is voided
     [:void/reviewed-at      {:optional true} string?]
     [:void/reviewed-by      {:optional true} string?]
@@ -106,6 +112,8 @@
     [:user/pin-hash  [:string {:gen/gen (gen/return "$2b$10$fSviXQEHvZ/dHtwvKUREbOFZcc9Recla6YM4vFMmgbLb9hyNLpij.")}]]
     [:user/rfid-hash {:optional true} string?]
     [:user/status    [:enum :active :inactive]]
+    ;; signed balance in cents; may go negative
+    [:user/balance   {:gen/gen (gen/return 0)} int?]
     [:user/history   {:gen/gen (gen/return [])} UserHistory]]
    [:fn {:error/message "only guests may have history entries with a reference"}
     reference-only-for-guests?]])
@@ -183,7 +191,7 @@
    [:event/actor      string?]
    [:event/type       [:= :cart/checked-out]]
    [:event/subject    {:optional true} string?]
-   [:checkout/entries [:sequential CheckoutEntry]]
+   [:checkout/entries CheckoutEntries]
    ;; only set when actor has :guest role
    [:checkout/reference {:optional true} string?]])
 
@@ -297,13 +305,22 @@
    [:event/subject     string?]
    [:void/original-id  string?]
    [:void/reason       {:optional true} string?]
-   [:checkout/entries  [:sequential CheckoutEntry]]])
+   [:checkout/entries  CheckoutEntries]])
+
+(defn- keyed-by-id?
+  "Every entry in an entity map is stored under its own id (the value's id-key)."
+  [id-key m]
+  (every? (fn [[k v]] (= k (id-key v))) m))
 
 (def Snapshot
-  [:map
-   [:users    [:map-of string? User]]
-   [:balances [:map-of string? number?]]
-   [:items    [:map-of string? Item]]])
+  [:and
+   [:map
+    [:users    [:map-of string? User]]
+    [:items    [:map-of string? Item]]]
+   [:fn {:error/message "each user must be stored under its own :user/id"}
+    (fn [{:keys [users]}] (keyed-by-id? :user/id users))]
+   [:fn {:error/message "each item must be stored under its own :item/id"}
+    (fn [{:keys [items]}] (keyed-by-id? :item/id items))]])
 
 (def Ui
   [:map

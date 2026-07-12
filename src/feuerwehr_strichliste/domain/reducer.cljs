@@ -16,9 +16,8 @@
                   history)))
 
 (def empty-snapshot
-  {:users    {}
-   :balances {}
-   :items    {}})
+  {:users {}
+   :items {}})
 
 (defn merge-non-nil [target updates]
   (reduce-kv (fn [m k v] (if (nil? v) m (assoc m k v))) target updates))
@@ -41,6 +40,7 @@
              :user/role     role
              :user/pin-hash pin-hash
              :user/status   :active
+             :user/balance  0
              :user/history  []}))
 
 (defmethod reduce-event :item/edited
@@ -97,7 +97,7 @@
     (-> (reduce (fn [snap {:keys [item-id quantity unit-price]}]
                   (cond-> snap
                     true
-                    (update-in [:balances uid] (fnil - 0) (* quantity unit-price))
+                    (update-in [:users uid :user/balance] - (* quantity unit-price))
                     ;; stock is drink-only; food items have no stock key to update
                     (get-in snap [:items item-id :item/stock])
                     (update-in [:items item-id :item/stock] - quantity)))
@@ -117,7 +117,7 @@
   [snapshot {:keys [event/id event/actor event/subject event/timestamp top-up/amount checkout/reference] :as event}]
   (let [uid (or subject (:top-up/user-id event))]
     (-> snapshot
-        (update-in [:balances uid] (fnil + 0) amount)
+        (update-in [:users uid :user/balance] + amount)
         (update-in [:users uid :user/history] append-history-entry!
                    (merge-non-nil
                     {:history/id        id
@@ -141,7 +141,7 @@
   [snapshot {:keys [event/subject event/actor event/timestamp top-up/request-id top-up/amount] :as event}]
   (let [uid (or subject (:top-up/user-id event))]
     (-> snapshot
-        (update-in [:balances uid] - amount)
+        (update-in [:users uid :user/balance] - amount)
         (update-in [:users uid :user/history]
                    update-history-entry! request-id
                    {:history/status          :cancelled
@@ -154,7 +154,7 @@
   (-> (reduce (fn [snap {:keys [item-id quantity unit-price]}]
                 (cond-> snap
                   true
-                  (update-in [:balances subject] (fnil + 0) (* quantity unit-price))
+                  (update-in [:users subject :user/balance] + (* quantity unit-price))
                   ;; stock is drink-only; food items have no stock key to restore
                   (get-in snap [:items item-id :item/stock])
                   (update-in [:items item-id :item/stock] + quantity)))
