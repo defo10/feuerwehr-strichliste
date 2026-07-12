@@ -79,7 +79,7 @@
         (str reviewed-by " · " (util/format-date (:top-up/reviewed-at top-up)))]]
       :cancelled
       [:td
-       [:span.tag "Storniert"]
+       [:span.tag.is-danger.is-light "Storniert"]
        [:br]
        [:span.is-size-7.has-text-grey
         (str reviewed-by " · " (util/format-date (:top-up/reviewed-at top-up)))]])))

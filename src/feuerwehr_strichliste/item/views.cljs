@@ -7,7 +7,9 @@
             [clojure.string :as str]))
 
 (defn format-price [cents]
-  (str (quot cents 100) "," (let [r (mod cents 100)] (if (< r 10) (str "0" r) r)) " €"))
+  (let [c (abs cents)]
+    (str (when (neg? cents) "-")
+         (quot c 100) "," (let [r (mod c 100)] (if (< r 10) (str "0" r) r)) " €")))
 
 ;;
 ;; Item card

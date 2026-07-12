@@ -31,6 +31,11 @@
    [:sequential CheckoutEntry]
    [:fn {:error/message "a checkout must have at least one entry"} seq]])
 
+;; a top-up amount is a signed number of cents: admins may enter a negative amount to
+;; correct a balance down; a zero amount is a no-op and never valid.
+(def TopUpAmount
+  [:and int? [:fn {:error/message "top-up amount must not be zero"} (complement zero?)]])
+
 (defn- void-review-consistent?
   "A checkout's void review fields (who/when it was voided) are present exactly when the
   entry is voided: all three are set iff :history/status is :voided."
@@ -75,7 +80,7 @@
     [:history/timestamp    string?]
     [:history/actor        string?]
     [:history/status       [:enum :active :confirmed :cancelled]]
-    [:top-up/amount        pos-int?]
+    [:top-up/amount        TopUpAmount]
     ;; set together, exactly once the request has been reviewed (confirmed or cancelled)
     [:top-up/reviewed-at        {:optional true} string?]
     [:top-up/reviewed-by        {:optional true} string?]
@@ -253,7 +258,7 @@
    [:event/actor     string?]
    [:event/type      [:= :balance/top-up-requested]]
    [:event/subject   string?]
-   [:top-up/amount   pos-int?]
+   [:top-up/amount   TopUpAmount]
    ;; only set when actor has :guest role
    [:guest/reference {:optional true} string?]])
 
@@ -274,7 +279,7 @@
    [:event/type         [:= :balance/top-up-cancelled]]
    [:event/subject      string?]
    [:top-up/request-id  string?]
-   [:top-up/amount      pos-int?]])
+   [:top-up/amount      TopUpAmount]])
 
 (def TransactionVoidedEvent
   [:map

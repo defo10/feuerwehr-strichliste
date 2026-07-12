@@ -40,9 +40,10 @@
 
 (defn- top-up-row [top-up]
   (let [cancelled? (:ledger/reversed? top-up)
-        reviewer   (:ledger/reviewer top-up)]
+        reviewer   (:ledger/reviewer top-up)
+        amount     (:ledger/amount top-up)]
     [:tr {:style {:border-top "1px solid var(--color-outline)"
-                  :color      (if cancelled? "var(--color-on-surface-muted)" "#22863a")}}
+                  :color      (if cancelled? "var(--color-on-surface-muted)" (net-color amount))}}
      [:td {:colSpan 3 :style {:padding "0.3rem 0"}}
       [:span {:style (when cancelled? {:text-decoration "line-through"})} "Einzahlung"]
       (when cancelled?
@@ -50,7 +51,7 @@
          (str "storniert" (when reviewer (str " von " reviewer)))])]
      [:td {:style {:text-align "right" :padding "0.3rem 0 0.3rem 1rem"
                    :text-decoration (when cancelled? "line-through")}}
-      (str "+ " (format-price (:ledger/amount top-up)))]]))
+      (format-net amount)]]))
 
 (defn session-card [ledgers]
   (let [checkout    (some #(when (= :checkout (:ledger/kind %)) %) ledgers)
@@ -100,16 +101,17 @@
                (format-price total)]]))
          (when top-up [top-up-row top-up])]]
        (let [cancelled? (:ledger/reversed? top-up)
-             reviewer   (:ledger/reviewer top-up)]
+             reviewer   (:ledger/reviewer top-up)
+             amount     (:ledger/amount top-up)]
          [:div {:style {:display "flex" :justify-content "space-between" :font-size "0.875rem"}}
           [:span
            [:span {:style (when cancelled? {:text-decoration "line-through"})} "Einzahlung"]
            (when cancelled?
              [:span {:style {:margin-left "0.5rem" :font-size "0.75rem" :color "var(--color-on-surface-muted)"}}
               (str "storniert" (when reviewer (str " von " reviewer)))])]
-          [:strong {:style {:color (if cancelled? "var(--color-on-surface-muted)" "#22863a")
+          [:strong {:style {:color (if cancelled? "var(--color-on-surface-muted)" (net-color amount))
                             :text-decoration (when cancelled? "line-through")}}
-           (str "+ " (format-price (:ledger/amount top-up)))]]))]))
+           (format-net amount)]]))]))
 
 (defn history-page []
   (let [sessions (re-frame/subscribe [::app-subs/current-user-ledger])]
