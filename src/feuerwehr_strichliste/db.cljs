@@ -62,4 +62,4 @@
 
   (re-frame.core/dispatch-sync
    [:feuerwehr-strichliste.item.events/item-create
-    {:item/type :food :item/name "Brötchen" :item/price 80 :item/stock 20}]))
+    {:item/type :food :item/name "Brötchen" :item/price 80}]))

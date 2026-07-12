@@ -22,6 +22,7 @@ clj-kondo --lint src
 ```
 
 The nREPL server runs on port 8777. Connect with your editor or:
+
 ```sh
 lein repl :connect localhost:8777
 # then: (shadow.cljs.devtools.api/nrepl-select :app)
@@ -32,10 +33,12 @@ lein repl :connect localhost:8777
 This is a ClojureScript SPA using the **re-frame** pattern (unidirectional data flow):
 
 **Panel routing pattern**: `routes/panels` is a multimethod. Add a new route by:
+
 1. Adding a path in `routes/routes` atom
 2. Defining a component and `(defmethod routes/panels :your-panel-name [] [your-component])`
 
 **Current routes** (defined in `core.cljs`):
+
 - `/` — `:home` — user selection screen
 - `/overview` — `:overview` — main consumption UI (item grid + session pane)
 - `/users` — `:users` — sortable user table (admin nav)
@@ -46,6 +49,7 @@ This is a ClojureScript SPA using the **re-frame** pattern (unidirectional data 
 The `::events/navigate` event triggers the `:navigate` effect which calls `pushy/set-token!`, causing pushy to dispatch `::events/set-active-panel` with the matched panel keyword.
 
 **Build targets** (defined in `shadow-cljs.edn`):
+
 - `:app` — main browser build, dev server at port 8280
 - `:browser-test` — browser test runner at port 8290
 - `:karma-test` — headless Karma test runner, output to `target/karma-test.js`
@@ -61,6 +65,9 @@ The app trusts its users but logs everything.
 Written in ClojureScript using re-frame. Persisted with konserve.
 
 As ClojureScript is a dynamic programming language, we must be very disciplined about introducing different data shapes. As such we want to define core data models consciously. We must be particulary careful about introducing semenatically similar but slightly different models, as this will introduce complexity down the line.
+
+Note that malli allows specifiying dynamic invariants using :and and :fn predicates. We
+want to make use of this wherever possible in order to make the spec more descriptive.
 
 Data shapes must be communicated through the parameter names. Respect Curly's Law: A variable should mean one thing, and one thing only. It should not mean one thing in one circumstance, and carry a different value from a different domain some other time. It should not mean two things at once. It must not be both a floor polish and a dessert topping. It should mean One Thing, and should mean it all of the time.
 
@@ -82,7 +89,7 @@ These five terms carry specific meaning throughout the codebase.
 
 ### Roles & Capabilities
 
-Every user can consume, view their own balance, top up, and change their own pin Capabilities only name the things that are *restricted*:
+Every user can consume, view their own balance, top up, and change their own pin Capabilities only name the things that are _restricted_:
 
 ```clojure
 (def extra-capabilities
@@ -175,6 +182,7 @@ This separates the app-db into two regions:
 Never deref a ratom or re-frame subscription inside a lazy sequence (`for`, `map`, `filter`, `->>` chains). Reagent tracks reactive deps during the render call; lazy evaluation happens later, outside that context, so the deref is silently untracked and triggers a console warning.
 
 **Wrong:**
+
 ```clojure
 (for [x items] [:div {:class (when @selected? "active")} x])
 
@@ -182,6 +190,7 @@ Never deref a ratom or re-frame subscription inside a lazy sequence (`for`, `map
 ```
 
 **Right — deref before the lazy form:**
+
 ```clojure
 (let [sel? @selected?]
   (for [x items] [:div {:class (when sel? "active")} x]))
@@ -335,6 +344,7 @@ Konserve stores two things:
 2. **Snapshot** — current materialized state, a cache (`k/assoc-in store [:snapshot] snapshot`)
 
 The backend is selected at startup based on `config/debug?`:
+
 - **Dev**: in-memory store (reset on reload, no setup required)
 - **Prod**: IndexedDB (persists across reloads)
 
@@ -368,6 +378,7 @@ The event log exports as EDN or JSON. Events are self-contained and sequentially
 **Don't assume. Don't hide confusion. Surface tradeoffs.**
 
 Before implementing:
+
 - State your assumptions explicitly. If uncertain, ask.
 - If multiple interpretations exist, present them - don't pick silently.
 - If a simpler approach exists, say so. Push back when warranted.
@@ -390,12 +401,14 @@ Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, sim
 **Touch only what you must. Clean up only your own mess.**
 
 When editing existing code:
+
 - Don't "improve" adjacent code, comments, or formatting.
 - Don't refactor things that aren't broken.
 - Match existing style, even if you'd do it differently.
 - If you notice unrelated dead code, mention it - don't delete it.
 
 When your changes create orphans:
+
 - Remove imports/variables/functions that YOUR changes made unused.
 - Don't remove pre-existing dead code unless asked.
 
@@ -406,11 +419,13 @@ The test: Every changed line should trace directly to the user's request.
 **Define success criteria. Loop until verified.**
 
 Transform tasks into verifiable goals:
+
 - "Add validation" → "Write tests for invalid inputs, then make them pass"
 - "Fix the bug" → "Write a test that reproduces it, then make it pass"
 - "Refactor X" → "Ensure tests pass before and after"
 
 For multi-step tasks, state a brief plan:
+
 ```
 1. [Step] → verify: [check]
 2. [Step] → verify: [check]

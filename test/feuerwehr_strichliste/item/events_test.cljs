@@ -47,3 +47,79 @@
         (let [db @rf-db/app-db]
           (is (= -150 (get-in db [:snapshot :balances user-id])))
           (is (= 9 (get-in db [:snapshot :items item-id :item/stock]))))))))
+
+(deftest food-item-created-without-stock
+  (testing "food items carry no stock key"
+    (create-user! :admin)
+    (re-frame/dispatch-sync [::item-events/item-create
+                             {:item/type :food :item/name "Brötchen" :item/price 80}])
+    (let [item (->> (get-in @rf-db/app-db [:snapshot :items]) vals first)]
+      (is (= :food (:item/type item)))
+      (is (not (contains? item :item/stock))))))
+
+(deftest food-checkout-deducts-balance-only
+  (testing "checking out food deducts balance and never touches stock"
+    (let [user-id (create-user! :admin)]
+      (re-frame/dispatch-sync [::item-events/item-create
+                               {:item/type :food :item/name "Brötchen" :item/price 80}])
+      (let [item-id (-> @rf-db/app-db (get-in [:snapshot :items]) keys first)]
+        (re-frame/dispatch-sync [::item-events/increment item-id])
+        (re-frame/dispatch-sync [::item-events/show-receipt])
+        (re-frame/dispatch-sync [::item-events/confirm-checkout])
+        (let [db @rf-db/app-db]
+          (is (= -80 (get-in db [:snapshot :balances user-id])))
+          (is (not (contains? (get-in db [:snapshot :items item-id]) :item/stock))))))))
+
+(deftest voiding-a-checkout-records-the-reviewer
+  (testing "voiding restores balance and records who voided it on the history entry"
+    (let [user-id (create-user! :admin)]
+      (re-frame/dispatch-sync [::item-events/item-create
+                               {:item/type :drink :item/name "Cola" :item/price 150 :item/stock 10}])
+      (let [item-id (-> @rf-db/app-db (get-in [:snapshot :items]) keys first)]
+        (re-frame/dispatch-sync [::item-events/increment item-id])
+        (re-frame/dispatch-sync [::item-events/confirm-checkout])
+        (let [checkout-id (->> (get-in @rf-db/app-db [:snapshot :users user-id :user/history])
+                               (some #(when (= :checkout (:history/type %)) (:history/id %))))]
+          (re-frame/dispatch-sync [::item-events/void-checkout checkout-id])
+          (let [entry (->> (get-in @rf-db/app-db [:snapshot :users user-id :user/history])
+                           (some #(when (= :checkout (:history/type %)) %)))]
+            (is (= :voided (:history/status entry)))
+            (is (= "Test" (:void/reviewed-by-name entry)))
+            (is (= 0 (get-in @rf-db/app-db [:snapshot :balances user-id])))))))))
+
+(deftest converting-drink-to-food-drops-stock
+  (testing "editing a drink to type food removes its stock key"
+    (create-user! :admin)
+    (re-frame/dispatch-sync [::item-events/item-create
+                             {:item/type :drink :item/name "Cola" :item/price 150 :item/stock 10}])
+    (let [item-id (-> @rf-db/app-db (get-in [:snapshot :items]) keys first)]
+      (re-frame/dispatch-sync [::item-events/item-update
+                               {:item/id item-id :item/type :food
+                                :item/name "Cola" :item/price 150}])
+      (let [item (get-in @rf-db/app-db [:snapshot :items item-id])]
+        (is (= :food (:item/type item)))
+        (is (not (contains? item :item/stock)))))))
+
+(deftest converting-food-to-drink-adds-stock
+  (testing "editing food to type drink adds stock from the Vorrat field"
+    (create-user! :admin)
+    (re-frame/dispatch-sync [::item-events/item-create
+                             {:item/type :food :item/name "Brötchen" :item/price 80}])
+    (let [item-id (-> @rf-db/app-db (get-in [:snapshot :items]) keys first)]
+      (re-frame/dispatch-sync [::item-events/item-update
+                               {:item/id item-id :item/type :drink
+                                :item/name "Brötchen" :item/price 80 :item/stock 25}])
+      (let [item (get-in @rf-db/app-db [:snapshot :items item-id])]
+        (is (= :drink (:item/type item)))
+        (is (= 25 (:item/stock item)))))))
+
+(deftest drink-stock-goes-negative
+  (testing "consumption is no longer capped by stock; drink stock may go negative"
+    (create-user! :admin)
+    (re-frame/dispatch-sync [::item-events/item-create
+                             {:item/type :drink :item/name "Cola" :item/price 150 :item/stock 1}])
+    (let [item-id (-> @rf-db/app-db (get-in [:snapshot :items]) keys first)]
+      (dotimes [_ 3] (re-frame/dispatch-sync [::item-events/increment item-id]))
+      (re-frame/dispatch-sync [::item-events/show-receipt])
+      (re-frame/dispatch-sync [::item-events/confirm-checkout])
+      (is (= -2 (get-in @rf-db/app-db [:snapshot :items item-id :item/stock]))))))

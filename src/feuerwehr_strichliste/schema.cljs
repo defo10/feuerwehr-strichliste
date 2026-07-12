@@ -25,30 +25,59 @@
    [:quantity   pos-int?]
    [:unit-price pos-int?]])
 
+(defn- void-review-consistent?
+  "A checkout's void review fields (who/when it was voided) are present exactly when the
+  entry is voided: all three are set iff :history/status is :voided."
+  [{:keys [history/status] :as entry}]
+  (let [present (remove nil? ((juxt :void/reviewed-at :void/reviewed-by :void/reviewed-by-name) entry))]
+    (if (= :voided status)
+      (= 3 (count present))
+      (empty? present))))
+
 (def CheckoutHistoryEntry
-  [:map
-   [:history/id        string?]
-   [:history/type      [:= :checkout]]
-   [:history/timestamp string?]
-   [:history/actor     string?]
-   [:history/status    [:enum :active :voided]]
-   [:checkout/entries  [:sequential CheckoutEntry]]
-   ;; only set when actor has :guest role
-   [:checkout/reference {:optional true} string?]])
+  [:and
+   [:map
+    [:history/id        string?]
+    [:history/type      [:= :checkout]]
+    [:history/timestamp string?]
+    [:history/actor     string?]
+    [:history/status    [:enum :active :voided]]
+    [:checkout/entries  [:sequential CheckoutEntry]]
+    ;; set together, exactly when the checkout is voided
+    [:void/reviewed-at      {:optional true} string?]
+    [:void/reviewed-by      {:optional true} string?]
+    [:void/reviewed-by-name {:optional true} string?]
+    ;; only set when actor has :guest role
+    [:checkout/reference {:optional true} string?]]
+   [:fn {:error/message "void review fields must be present exactly when the checkout is voided"}
+    void-review-consistent?]])
+
+(defn- top-up-review-consistent?
+  "A top-up's review fields (who/when it was confirmed or cancelled) are present exactly when
+  the request has been reviewed: all three are set iff :history/status is not :active."
+  [{:keys [history/status] :as entry}]
+  (let [present (remove nil? ((juxt :top-up/reviewed-at :top-up/reviewed-by :top-up/reviewed-by-name) entry))]
+    (if (= :active status)
+      (empty? present)
+      (= 3 (count present)))))
 
 (def TopUpHistoryEntry
-  [:map
-   [:history/id           string?]
-   [:history/type         [:= :top-up]]
-   [:history/timestamp    string?]
-   [:history/actor        string?]
-   [:history/status       [:enum :active :confirmed :cancelled]]
-   [:top-up/amount        pos-int?]
-   [:top-up/reviewed-at        {:optional true} string?]
-   [:top-up/reviewed-by        {:optional true} string?]
-   [:top-up/reviewed-by-name   {:optional true} string?]
-   ;; only set when actor has :guest role
-   [:checkout/reference        {:optional true} string?]])
+  [:and
+   [:map
+    [:history/id           string?]
+    [:history/type         [:= :top-up]]
+    [:history/timestamp    string?]
+    [:history/actor        string?]
+    [:history/status       [:enum :active :confirmed :cancelled]]
+    [:top-up/amount        pos-int?]
+    ;; set together, exactly once the request has been reviewed (confirmed or cancelled)
+    [:top-up/reviewed-at        {:optional true} string?]
+    [:top-up/reviewed-by        {:optional true} string?]
+    [:top-up/reviewed-by-name   {:optional true} string?]
+    ;; only set when actor has :guest role
+    [:checkout/reference        {:optional true} string?]]
+   [:fn {:error/message "review fields must be present exactly when the top-up is confirmed or cancelled"}
+    top-up-review-consistent?]])
 
 (def HistoryEntry
   [:or CheckoutHistoryEntry TopUpHistoryEntry])
@@ -61,15 +90,25 @@
       (let [ts (map :history/timestamp entries)]
         (every? true? (map #(<= (compare %1 %2) 0) ts (rest ts)))))]])
 
+(defn- reference-only-for-guests?
+  "A checkout/top-up reference is only ever attached by a guest to their own action, so any
+  history entry carrying a reference implies the owning user has the :guest role."
+  [{:keys [user/role user/history]}]
+  (or (= :guest role)
+      (not-any? :checkout/reference history)))
+
 (def User
-  [:map
-   [:user/id        string?]
-   [:user/name      [:string {:gen/gen (gen/elements german-names)}]]
-   [:user/role      [:enum :member :kitchen :admin :guest]]
-   [:user/pin-hash  [:string {:gen/gen (gen/return "$2b$10$fSviXQEHvZ/dHtwvKUREbOFZcc9Recla6YM4vFMmgbLb9hyNLpij.")}]]
-   [:user/rfid-hash {:optional true} string?]
-   [:user/status    [:enum :active :inactive]]
-   [:user/history   {:gen/gen (gen/return [])} UserHistory]])
+  [:and
+   [:map
+    [:user/id        string?]
+    [:user/name      [:string {:gen/gen (gen/elements german-names)}]]
+    [:user/role      [:enum :member :kitchen :admin :guest]]
+    [:user/pin-hash  [:string {:gen/gen (gen/return "$2b$10$fSviXQEHvZ/dHtwvKUREbOFZcc9Recla6YM4vFMmgbLb9hyNLpij.")}]]
+    [:user/rfid-hash {:optional true} string?]
+    [:user/status    [:enum :active :inactive]]
+    [:user/history   {:gen/gen (gen/return [])} UserHistory]]
+   [:fn {:error/message "only guests may have history entries with a reference"}
+    reference-only-for-guests?]])
 
 (defn generate-users [n]
   (into {}
@@ -79,15 +118,23 @@
              [id (assoc user :user/id id :user/role :admin)]))
          (mg/sample User {:size n}))))
 
+(defn- stock-matches-type?
+  "Stock is a drink-only concept: present iff the item is a drink, absent for food."
+  [{:item/keys [type stock]}]
+  (= (some? stock) (= type :drink)))
+
 (def Item
-  [:map
-   [:item/id        string?]
-   [:item/type      [:enum :drink :food]]
-   [:item/name      string?]
-   [:item/price     pos-int?]
-   [:item/stock     nat-int?]
-   [:item/status    [:enum :active :inactive]]
-   [:item/image-key {:optional true} string?]])
+  [:and
+   [:map
+    [:item/id        string?]
+    [:item/type      [:enum :drink :food]]
+    [:item/name      string?]
+    [:item/price     pos-int?]
+    [:item/stock     {:optional true} int?]
+    [:item/status    [:enum :active :inactive]]
+    [:item/image-key {:optional true} string?]]
+   [:fn {:error/message "stock must be set for drinks and must not be set for food"}
+    stock-matches-type?]])
 
 (def UserCreatedEvent
   [:map
@@ -100,16 +147,19 @@
    [:user/pin-hash   string?]])
 
 (def ItemCreatedEvent
-  [:map
-   [:event/id        string?]
-   [:event/timestamp string?]
-   [:event/actor     string?]
-   [:event/type      [:= :item/created]]
-   [:item/type       [:enum :drink :food]]
-   [:item/name       string?]
-   [:item/price      pos-int?]
-   [:item/stock      nat-int?]
-   [:item/image-key  {:optional true} string?]])
+  [:and
+   [:map
+    [:event/id        string?]
+    [:event/timestamp string?]
+    [:event/actor     string?]
+    [:event/type      [:= :item/created]]
+    [:item/type       [:enum :drink :food]]
+    [:item/name       string?]
+    [:item/price      pos-int?]
+    [:item/stock      {:optional true} int?]
+    [:item/image-key  {:optional true} string?]]
+   [:fn {:error/message "stock must be set for drinks and must not be set for food"}
+    stock-matches-type?]])
 
 (def AuthSignInAttemptedEvent
   [:map
@@ -165,8 +215,8 @@
    [:event/actor       string?]
    [:event/type        [:= :item/stock-corrected]]
    [:item/id           string?]
-   [:item/stock-before nat-int?]
-   [:item/stock        nat-int?]])
+   [:item/stock-before int?]
+   [:item/stock        int?]])
 
 (def ItemDeactivatedEvent
   [:map

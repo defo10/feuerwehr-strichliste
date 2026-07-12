@@ -36,6 +36,21 @@
 (defn- top-up-cancelled? [top-up]
   (= :cancelled (:history/status top-up)))
 
+(defn- checkout-voided? [checkout]
+  (= :voided (:history/status checkout)))
+
+(defn- order-total [entries]
+  (reduce (fn [s {:keys [quantity unit-price]}] (+ s (* quantity unit-price))) 0 entries))
+
+;; net balance impact of a session group: top-ups add, orders subtract.
+;; cancelled top-ups and voided checkouts had their balance effect reversed, so they count as 0.
+(defn session-net [events]
+  (let [checkout   (some #(when (= :checkout (:history/type %)) %) events)
+        top-up     (some #(when (= :top-up (:history/type %)) %) events)
+        order-net  (if (checkout-voided? checkout) 0 (order-total (:checkout/entries checkout)))
+        top-up-net (if (top-up-cancelled? top-up) 0 (or (:top-up/amount top-up) 0))]
+    (- top-up-net order-net)))
+
 (defn- top-up-row [top-up]
   (let [cancelled? (top-up-cancelled? top-up)
         reviewer   (:top-up/reviewed-by-name top-up)]
@@ -50,16 +65,14 @@
                    :text-decoration (when cancelled? "line-through")}}
       (str "+ " (format-price (:top-up/amount top-up)))]]))
 
-(defn- session-card [events items-map]
+(defn session-card [events items-map]
   (let [checkout    (some #(when (= :checkout (:history/type %)) %) events)
         top-up      (some #(when (= :top-up (:history/type %)) %) events)
         ts          (:history/timestamp (first events))
         entries     (:checkout/entries checkout)
-        order-total (reduce (fn [s {:keys [quantity unit-price]}]
-                              (+ s (* quantity unit-price)))
-                            0 entries)
-        top-up-net  (if (top-up-cancelled? top-up) 0 (or (:top-up/amount top-up) 0))
-        net         (- top-up-net order-total)]
+        voided?     (checkout-voided? checkout)
+        voided-by   (:void/reviewed-by-name checkout)
+        net         (session-net events)]
     [:div {:style {:background    "var(--color-surface)"
                    :border        "1px solid var(--color-outline)"
                    :border-radius "var(--radius)"
@@ -76,7 +89,12 @@
        (format-timestamp ts)]
       [:strong {:style {:color (net-color net)}} (format-net net)]]
      (if checkout
-       [:table {:style {:width "100%" :border-collapse "collapse" :font-size "0.875rem"}}
+       [:table {:style {:width "100%" :border-collapse "collapse" :font-size "0.875rem"
+                        :color (when voided? "var(--color-on-surface-muted)")}}
+        (when voided?
+          [:caption {:style {:text-align "left" :font-size "0.75rem"
+                             :padding "0 0 0.3rem 0" :color "var(--color-on-surface-muted)"}}
+           (str "storniert" (when voided-by (str " von " voided-by)))])
         [:thead
          [:tr
           [:th {:style (assoc th-style :text-align "left")} "Artikel"]
@@ -84,15 +102,16 @@
           [:th {:style (assoc th-style :text-align "right" :padding-left "1rem")} "Preis/Stk."]
           [:th {:style (assoc th-style :text-align "right" :padding-left "1rem")} "Gesamt"]]]
         [:tbody
-         (for [{:keys [item-id quantity unit-price]} entries]
-           ^{:key item-id}
-           [:tr
-            [:td {:style {:padding "0.2rem 0"}}
-             (or (get-in items-map [item-id :item/name]) (str item-id))]
-            [:td {:style {:text-align "right" :padding "0.2rem 0 0.2rem 1rem"}} quantity]
-            [:td {:style {:text-align "right" :padding "0.2rem 0 0.2rem 1rem"}} (format-price unit-price)]
-            [:td {:style {:text-align "right" :padding "0.2rem 0 0.2rem 1rem"}}
-             (format-price (* quantity unit-price))]])
+         (let [strike (when voided? "line-through")]
+           (for [{:keys [item-id quantity unit-price]} entries]
+             ^{:key item-id}
+             [:tr
+              [:td {:style {:padding "0.2rem 0" :text-decoration strike}}
+               (or (get-in items-map [item-id :item/name]) (str item-id))]
+              [:td {:style {:text-align "right" :padding "0.2rem 0 0.2rem 1rem" :text-decoration strike}} quantity]
+              [:td {:style {:text-align "right" :padding "0.2rem 0 0.2rem 1rem" :text-decoration strike}} (format-price unit-price)]
+              [:td {:style {:text-align "right" :padding "0.2rem 0 0.2rem 1rem" :text-decoration strike}}
+               (format-price (* quantity unit-price))]]))
          (when top-up [top-up-row top-up])]]
        (let [cancelled? (top-up-cancelled? top-up)
              reviewer   (:top-up/reviewed-by-name top-up)]

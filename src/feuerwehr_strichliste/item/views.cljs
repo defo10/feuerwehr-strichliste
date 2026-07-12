@@ -20,14 +20,14 @@
     (fn [{:item/keys [id name price stock status] :as item}]
       (let [qty        @qty-sub
             image-url  @image-sub
+            manage?    @can-manage?
             inactive?  (= :inactive status)
-            available? (and (not inactive?) (pos? stock))
             selected?  (pos? qty)
-            at-max?    (>= qty stock)]
+            ;; stock is drink-only and visible only to kitchen/admin; it no longer gates ordering
+            show-stock? (and manage? (some? stock))]
         [:div.item-card {:class (str (when selected? "item-card--selected ")
-                                     (when inactive? "item-card--inactive ")
-                                     (when (and (not inactive?) (not available?)) "item-card--empty"))}
-         (when @can-manage?
+                                     (when inactive? "item-card--inactive "))}
+         (when manage?
            [:div.item-card-actions
             [:button.item-card-edit
              {:on-click #(re-frame/dispatch [::events/edit-item item])}
@@ -39,17 +39,17 @@
          [:div.item-card-header
           [:span.item-card-name name]
           [:span.item-card-meta
-           (if (and (not inactive?) (not available?))
-             (str (format-price price) " / Ausverkauft")
-             (str (format-price price) " / " stock " übrig"))]]
+           (if show-stock?
+             (str (format-price price) " / " stock " übrig")
+             (format-price price))]]
          [:div.item-card-controls
           [:button.item-card-btn
-           {:disabled (or inactive? (not available?) (zero? qty))
+           {:disabled (or inactive? (zero? qty))
             :on-click #(re-frame/dispatch [::events/decrement id])}
            "−"]
           [:span.item-card-qty (str qty)]
           [:button.item-card-btn
-           {:disabled (or inactive? (not available?) at-max?)
+           {:disabled inactive?
             :on-click #(re-frame/dispatch [::events/increment id])}
            "+"]]]))))
 
@@ -63,6 +63,14 @@
 (defn- valid? [{:item/keys [name price]}]
   (and (not (str/blank? name))
        (pos? price)))
+
+;; the Vorrat input holds a raw string mid-edit ("", "-") to allow typing negatives;
+;; coerce back to an int on submit.
+(defn- coerce-stock [v]
+  (if (int? v)
+    v
+    (let [n (js/parseInt v 10)]
+      (if (js/isNaN n) 0 n))))
 
 (defn- compress-image! [file form]
   (let [tmp-url (js/URL.createObjectURL file)
@@ -152,21 +160,15 @@
                                   (swap! form update :item/price #(quot % 10))))}]
            [:span.price-currency "€"]]]
 
-         [:div.form-field
-          [:label "Vorrat"]
-          [:div.buttons.has-addons
-           [:button.button
-            {:type     "button"
-             :disabled (zero? (:item/stock f))
-             :on-click #(swap! form update :item/stock dec)}
-            [:span.icon [:i.fas.fa-minus]]]
-           [:span.button.is-static
-            {:style {:min-width "3rem" :justify-content "center"}}
-            (str (:item/stock f))]
-           [:button.button
-            {:type     "button"
-             :on-click #(swap! form update :item/stock inc)}
-            [:span.icon [:i.fas.fa-plus]]]]]
+         ;; stock is drink-only
+         (when (= (:item/type f) :drink)
+           [:div.form-field
+            [:label "Vorrat"]
+            [:input.input
+             {:type       "number"
+              :input-mode  "numeric"
+              :value      (str (:item/stock f))
+              :on-change  #(swap! form assoc :item/stock (.. % -target -value))}]])
 
          [:div.form-actions
           [:button.button.is-primary.is-fullwidth
@@ -174,11 +176,12 @@
             :disabled (not (valid? f))
             :on-click (fn [e]
                         (.preventDefault e)
-                        (on-submit {:item/type  (:item/type f)
-                                    :item/name  (:item/name f)
-                                    :item/price (:item/price f)
-                                    :item/stock (:item/stock f)
-                                    :image      (:image f)}))}
+                        (on-submit (merge {:item/type  (:item/type f)
+                                           :item/name  (:item/name f)
+                                           :item/price (:item/price f)
+                                           :image      (:image f)}
+                                          (when (= (:item/type f) :drink)
+                                            {:item/stock (coerce-stock (:item/stock f))}))))}
            submit-label]]]))))
 
 (defn checkout-form [{:keys [user items on-close]}]
@@ -195,7 +198,7 @@
         [:form.drawer-form {:on-submit #(.preventDefault %)}
          [:p.is-size-7.has-text-grey {:style {:margin-bottom "0.75rem"}}
           (str "Einkauf für " (:user/name user))]
-         (for [{:item/keys [id name price stock]} items]
+         (for [{:item/keys [id name price]} items]
            ^{:key id}
            [:div {:style {:display "flex" :flex-direction "row" :align-items "center" :gap "0.5rem"
                           :padding "0.375rem 0" :border-bottom "1px solid var(--color-outline)"}}
@@ -212,7 +215,6 @@
               (str (get qs id 0))]
              [:button.button.is-small
               {:type     "button"
-               :disabled (>= (get qs id 0) stock)
                :on-click #(swap! qtys update id (fn [q] (inc (or q 0))))}
               "+"]]])
          [:div.form-actions

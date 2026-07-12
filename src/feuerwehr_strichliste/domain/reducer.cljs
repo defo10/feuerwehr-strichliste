@@ -46,10 +46,18 @@
 (defmethod reduce-event :item/edited
   [snapshot {:keys [item/id item/type item/name item/price item/image-key]}]
   (update-in snapshot [:items id]
-             merge-non-nil {:item/type      type
-                            :item/name      name
-                            :item/price     price
-                            :item/image-key image-key}))
+             (fn [item]
+               (let [merged (merge-non-nil item {:item/type      type
+                                                 :item/name      name
+                                                 :item/price     price
+                                                 :item/image-key image-key})]
+                 ;; keep the stock key consistent with the (possibly changed) type:
+                 ;; drinks carry stock, food never does. A food→drink conversion seeds
+                 ;; stock to 0; a following :item/stock-corrected sets the real value.
+                 (cond
+                   (= type :food)                (dissoc merged :item/stock)
+                   (contains? merged :item/stock) merged
+                   :else                         (assoc merged :item/stock 0))))))
 
 (defmethod reduce-event :item/restocked
   [snapshot {:keys [item/id item/stock]}]
@@ -79,17 +87,20 @@
                      :item/type   type
                      :item/name   name
                      :item/price  price
-                     :item/stock  stock
                      :item/status :active}
-              image-key (assoc :item/image-key image-key))))
+              (= type :drink) (assoc :item/stock stock)
+              image-key       (assoc :item/image-key image-key))))
 
 (defmethod reduce-event :cart/checked-out
   [snapshot {:keys [event/id event/actor event/subject event/timestamp checkout/entries checkout/reference]}]
   (let [uid (or subject actor)]
     (-> (reduce (fn [snap {:keys [item-id quantity unit-price]}]
-                  (-> snap
-                      (update-in [:balances uid] (fnil - 0) (* quantity unit-price))
-                      (update-in [:items item-id :item/stock] - quantity)))
+                  (cond-> snap
+                    true
+                    (update-in [:balances uid] (fnil - 0) (* quantity unit-price))
+                    ;; stock is drink-only; food items have no stock key to update
+                    (get-in snap [:items item-id :item/stock])
+                    (update-in [:items item-id :item/stock] - quantity)))
                 snapshot
                 entries)
         (update-in [:users uid :user/history] append-history-entry!
@@ -139,15 +150,22 @@
                     :top-up/reviewed-by-name (get-in snapshot [:users actor :user/name])}))))
 
 (defmethod reduce-event :transaction/voided
-  [snapshot {:keys [event/subject void/original-id checkout/entries]}]
+  [snapshot {:keys [event/actor event/subject event/timestamp void/original-id checkout/entries]}]
   (-> (reduce (fn [snap {:keys [item-id quantity unit-price]}]
-                (-> snap
-                    (update-in [:balances subject] (fnil + 0) (* quantity unit-price))
-                    (update-in [:items item-id :item/stock] + quantity)))
+                (cond-> snap
+                  true
+                  (update-in [:balances subject] (fnil + 0) (* quantity unit-price))
+                  ;; stock is drink-only; food items have no stock key to restore
+                  (get-in snap [:items item-id :item/stock])
+                  (update-in [:items item-id :item/stock] + quantity)))
               snapshot
               entries)
       (update-in [:users subject :user/history]
-                 update-history-entry! original-id {:history/status :voided})))
+                 update-history-entry! original-id
+                 {:history/status         :voided
+                  :void/reviewed-at       timestamp
+                  :void/reviewed-by       actor
+                  :void/reviewed-by-name  (get-in snapshot [:users actor :user/name])})))
 
 (defmethod reduce-event :auth/sign-in-attempted
   [snapshot _event]

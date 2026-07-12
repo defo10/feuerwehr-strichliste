@@ -59,7 +59,6 @@
                                             (not= type  (:item/type current))
                                             (not= name  (:item/name current))
                                             (not= price (:item/price current)))
-                      stock-changed?    (not= stock (:item/stock current))
                       ts                (.toISOString (js/Date.))
 
                       [snapshot1 edit-event]
@@ -80,6 +79,13 @@
                           [snapshot event])
                         [(:snapshot db) nil])
 
+                      ;; stock is drink-only. Compare against the post-edit snapshot so a
+                      ;; food→drink conversion (which seeds stock to 0) yields a valid
+                      ;; integer before-value; food edits never emit a stock correction.
+                      stock-before      (get-in snapshot1 [:items id :item/stock])
+                      stock-changed?    (and (= type :drink)
+                                             (not= stock stock-before))
+
                       [snapshot2 correction-event]
                       (if stock-changed?
                         (let [{:keys [snapshot event]}
@@ -91,7 +97,7 @@
                                   :event/timestamp    ts
                                   :event/actor        user-id
                                   :item/id            id
-                                  :item/stock-before  (:item/stock current)
+                                  :item/stock-before  stock-before
                                   :item/stock         stock}))]
                           [snapshot event])
                         [snapshot1 nil])
@@ -119,11 +125,8 @@
 (re-frame/reg-event-db
  ::increment
  (fn-traced [db [_ item-id]]
-            (let [stock (get-in db [:snapshot :items item-id :item/stock])
-                  qty   (get-in db [:ui :cart item-id] 0)]
-              (if (< qty stock)
-                (assoc-in db [:ui :cart item-id] (inc qty))
-                db))))
+            ;; consumption is no longer capped by stock (stock is informational, may go negative)
+            (update-in db [:ui :cart item-id] (fnil inc 0))))
 
 (re-frame/reg-event-db
  ::decrement
@@ -298,8 +301,9 @@
                                                           :event/actor     user-id
                                                           :item/type       type
                                                           :item/name       name
-                                                          :item/price      price
-                                                          :item/stock      stock}
+                                                          :item/price      price}
+                                                         ;; stock is drink-only
+                                                         (when (= type :drink) {:item/stock stock})
                                                          (when image {:item/image-key id}))))
                       item-id (:event/id event)
                       db'     (cond-> (assoc db :snapshot snapshot)
