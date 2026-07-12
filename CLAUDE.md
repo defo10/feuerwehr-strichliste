@@ -227,6 +227,47 @@ Subscriptions are layered. Never do computation in an extractor.
 
 ---
 
+### Read models — persist facts, derive presentation
+
+The snapshot holds **domain current-state** — folds like `:user/balance` and `:item/stock`. It must
+not hold **presentation-shaped** data: signed amounts, resolved names, UI status flags. Those are
+*derived at read time* by a pure projection called from a memoized materializer sub, never stored.
+
+**The test question for any field:** _if the UI changed, would this field change?_
+
+- No → it's domain state; folding it into the snapshot is fine (`:user/balance`, `:item/stock`).
+- Yes → it's a view model; keep it out of the snapshot and project it in a sub (`:ledger/amount`, a
+  resolved item name, `:ledger/reversed?`).
+
+Why derive rather than persist: a projection stores **ids** and resolves them to names at read time.
+Persisting the resolved names instead would make an `:item/edited` rename rewrite every historical
+entry that mentions it — write-time cache invalidation you must never forget. Read-time resolution is
+a bounded, always-correct join, and it is **memoized**: the sub recomputes only when its inputs change
+by value, not on every render.
+
+Keep the projection a **pure fn** (`entry → ledger`), not logic inlined in one sub — several consumers
+share it and it is trivially unit-testable. The sub is _where it runs_ (cached, reactive); the fn is
+_what runs_ (shared, testable).
+
+**Guard the projection against churn with sub granularity.** A ledger projection needs item _names_,
+but `[:snapshot :items]` changes on every stock decrement. Depend on a thin extractor that projects out
+only what you need, so the `=`-check firewalls the expensive projection from unrelated change:
+
+```clojure
+(re-frame/reg-sub ::item-names            ; cheap, ~30 entries
+  (fn [db _] (update-vals (get-in db [:snapshot :items]) :item/name)))
+
+(re-frame/reg-sub ::user-ledger-for       ; expensive projection
+  ;; depends on names, not whole items — a stock change yields an =-equal names
+  ;; map, so reagent stops propagation and the projection is skipped
+  ...)
+```
+
+**Keep affordances out of the model.** "Can I void this here" is page context, not a property of the
+fact — pass actions as props; never bake permissions into a ledger entry.
+
+---
+
 ### Event Flow
 
 ```

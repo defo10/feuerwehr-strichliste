@@ -54,21 +54,15 @@
       :active   [:span.tag.is-success label]
       :inactive [:span.tag label])))
 
-(defn- event-details [event items-map]
-  (let [ref    (:guest/reference event)
-        suffix (when (seq ref) (str " (" ref ")"))]
-    (case (:history/type event)
+(defn- entry-details [{:ledger/keys [kind lines amount reference]}]
+  (let [suffix (when (seq reference) (str " (" reference ")"))]
+    (case kind
       :checkout
-      (let [entries (:checkout/entries event)
-            total   (reduce (fn [s {:keys [quantity unit-price]}] (+ s (* quantity unit-price))) 0 entries)]
-        (str (str/join ", "
-                       (map (fn [{:keys [item-id quantity]}]
-                              (str quantity "× " (get-in items-map [item-id :item/name] "?")))
-                            entries))
-             " · −" (format-price total)
-             suffix))
+      (str (str/join ", " (map (fn [{:keys [quantity name]}] (str quantity "× " name)) lines))
+           " · −" (format-price (- amount))
+           suffix)
       :top-up
-      (str (format-price (:top-up/amount event)) suffix)
+      (str (format-price amount) suffix)
       "")))
 
 (defn- user-row [user can-manage? expanded-users anchor-id]
@@ -88,12 +82,12 @@
       [:span.icon.is-small
        [:i {:class (str "fas " (if expanded? "fa-chevron-up" "fa-chevron-down"))}]]]]))
 
-(defn- user-event-panel [user items-map on-top-up on-checkout on-edit]
-  (let [events-sub        (re-frame/subscribe [::subs/user-events-for (:user/id user)])
+(defn- user-event-panel [user on-top-up on-checkout on-edit]
+  (let [events-sub        (re-frame/subscribe [::subs/user-ledger-for (:user/id user)])
         users-map-sub     (re-frame/subscribe [::user-subs/users-map])
         current-user-sub  (re-frame/subscribe [::subs/current-user])
         show-all?         (r/atom false)]
-    (fn [user items-map on-top-up on-checkout on-edit]
+    (fn [user on-top-up on-checkout on-edit]
       (let [all-events    @events-sub
             users-map     @users-map-sub
             current-user  @current-user-sub
@@ -123,42 +117,42 @@
              [:tbody
               (doall
                (for [event shown]
-                 (let [status     (:history/status event)
-                       cancelled? (#{:voided :cancelled} status)
-                       by-admin?  (not= (:history/actor event) (:user/id user))]
-                   ^{:key (:history/id event)}
+                 (let [status     (:ledger/status event)
+                       cancelled? (:ledger/reversed? event)
+                       by-admin?  (not= (:ledger/actor-id event) (:user/id user))]
+                   ^{:key (:ledger/id event)}
                    [:tr {:class (when cancelled? "has-text-grey")}
-                    [:td {:style {:white-space "nowrap"}} (util/format-date (:history/timestamp event))]
+                    [:td {:style {:white-space "nowrap"}} (util/format-date (:ledger/timestamp event))]
                     [:td {:style {:white-space "nowrap"}}
-                     (case (:history/type event)
+                     (case (:ledger/kind event)
                        :checkout  "Einkauf"
                        :top-up    "Einzahlung"
                        "")
                      (when by-admin?
                        [:span.tag.is-info.is-light.ml-1 {:style {:font-size "0.65rem" :vertical-align "middle"}}
-                        (str "via " (get-in users-map [(:history/actor event) :user/name]))])]
-                    [:td (event-details event items-map)]
+                        (str "via " (get-in users-map [(:ledger/actor-id event) :user/name]))])]
+                    [:td (entry-details event)]
                     [:td {:style {:white-space "nowrap"}}
                      (let [voidable? (or (= status :active)
                                          (and (= status :confirmed)
-                                              (= (:history/actor event) (:user/id current-user))
+                                              (= (:ledger/actor-id event) (:user/id current-user))
                                               can-confirm?))]
                        (cond
                          voidable?
                          [:button.button.is-danger.is-outlined.is-small
-                          {:on-click #(if (= :checkout (:history/type event))
-                                        (re-frame/dispatch [::item-events/void-checkout (:history/id event)])
-                                        (re-frame/dispatch [::top-up-events/cancel-top-up {:request-id (:history/id event) :user-id (:user/id user)}]))}
+                          {:on-click #(if (= :checkout (:ledger/kind event))
+                                        (re-frame/dispatch [::item-events/void-checkout (:ledger/id event)])
+                                        (re-frame/dispatch [::top-up-events/cancel-top-up {:request-id (:ledger/id event) :user-id (:user/id user)}]))}
                           "Stornieren"]
 
-                         (#{:voided :cancelled} status)
+                         cancelled?
                          [:span.tag.is-danger.is-light "Storniert"]))]])))]]
             (when (and (not @show-all?) (> (count all-events) 30))
               [:a.is-size-7
                {:on-click #(reset! show-all? true) :style {:cursor "pointer"}}
                "Mehr anzeigen"])])]))))
 
-(defn- users-table [users can-manage? sort-state expanded-users items-map on-action]
+(defn- users-table [users can-manage? sort-state expanded-users on-action]
   (let [name-sort? (= :name (:col @sort-state))
         make-row   (fn [user & [anchor-id]]
                      ^{:key (:user/id user)}
@@ -167,7 +161,7 @@
                       (when (contains? @expanded-users (:user/id user))
                         [:tr.no-hover
                          [:td {:col-span 5}
-                          [user-event-panel user items-map
+                          [user-event-panel user
                            #(on-action {:type :top-up   :user user})
                            #(on-action {:type :checkout :user user})
                            (when can-manage? #(re-frame/dispatch [::user-events/edit-user user]))]]])])]
@@ -202,7 +196,6 @@
         editing-user   (re-frame/subscribe [::user-subs/editing-user])
         can-manage?    (re-frame/subscribe [::user-subs/can-manage-users?])
         items          (re-frame/subscribe [::item-subs/items])
-        items-map      (re-frame/subscribe [::item-subs/items-map])
         add-open?      (r/atom false)
         sort-state     (r/atom {:col :name :dir :asc})
         search-query   (r/atom "")
@@ -241,7 +234,7 @@
               [:span "Hinzufügen"]]
              [:span])]
           [:div {:style {:padding (if name-sort? "1.5rem 3.75rem 1.5rem 1.5rem" "1.5rem")}}
-           [users-table users @can-manage? sort-state expanded-users @items-map
+           [users-table users @can-manage? sort-state expanded-users
             #(reset! drawer-state %)]]]
 
          (when name-sort?

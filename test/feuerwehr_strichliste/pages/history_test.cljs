@@ -1,9 +1,14 @@
 (ns feuerwehr-strichliste.pages.history-test
   (:require [cljs.test :refer-macros [deftest testing is]]
+            [feuerwehr-strichliste.ledger :as ledger]
             [feuerwehr-strichliste.pages.history :as history]))
 
 (def ^:private entries
   [{:item-id "i1" :quantity 2 :unit-price 1000}])
+
+;; session-net/session-card take already-projected ledger entries; project the raw fixtures.
+(defn- ->ledger [entry]
+  (ledger/history-entry->ledger {} entry))
 
 (defn- checkout [status extra]
   (merge {:history/type      :checkout
@@ -14,10 +19,10 @@
           :checkout/entries  entries}
          extra))
 
-(def ^:private active-order  (checkout :active {}))
-(def ^:private voided-order  (checkout :voided {:void/reviewed-at      "2026-01-02T00:00:00Z"
-                                                :void/reviewed-by      "admin"
-                                                :void/reviewed-by-name "Daniel"}))
+(def ^:private active-order  (->ledger (checkout :active {})))
+(def ^:private voided-order  (->ledger (checkout :voided {:void/reviewed-at      "2026-01-02T00:00:00Z"
+                                                          :void/reviewed-by      "admin"
+                                                          :void/reviewed-by-name "Daniel"})))
 
 ;;
 ;; net calculation — the core bug: a voided order was still subtracted
@@ -34,9 +39,9 @@
 
 (deftest session-net-voided-order-with-active-top-up
   (testing "only the active top-up counts when the order is voided"
-    (let [top-up {:history/type :top-up :history/id "t1"
-                  :history/timestamp "2026-01-01T00:00:00Z" :history/actor "u1"
-                  :history/status :active :top-up/amount 500}]
+    (let [top-up (->ledger {:history/type :top-up :history/id "t1"
+                            :history/timestamp "2026-01-01T00:00:00Z" :history/actor "u1"
+                            :history/status :active :top-up/amount 500})]
       (is (= 500 (history/session-net [voided-order top-up]))))))
 
 ;;
@@ -49,12 +54,12 @@
 
 (deftest active-order-has-no-void-marker
   (testing "an active order renders no 'storniert' marker and no strikethrough"
-    (let [strings (all-strings (history/session-card [active-order] {}))]
+    (let [strings (all-strings (history/session-card [active-order]))]
       (is (not-any? #(re-find #"storniert" %) strings))
       (is (not-any? #{"line-through"} strings)))))
 
 (deftest voided-order-is-visually-marked
   (testing "a voided order renders a 'storniert von X' marker and strikethrough"
-    (let [strings (all-strings (history/session-card [voided-order] {}))]
+    (let [strings (all-strings (history/session-card [voided-order]))]
       (is (some #(re-find #"storniert von Daniel" %) strings))
       (is (some #{"line-through"} strings)))))

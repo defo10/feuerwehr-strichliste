@@ -18,10 +18,7 @@
              :top-up/amount       (:top-up/amount entry)
              :top-up/requested-at (:history/timestamp entry)
              :top-up/requested-by (:history/actor entry)
-             :top-up/status       (case (:history/status entry)
-                                    :active    :pending
-                                    :confirmed :confirmed
-                                    :cancelled :cancelled)
+             :top-up/status       (:history/status entry)
              :top-up/reviewed-at  (:top-up/reviewed-at entry)
              :top-up/reviewed-by  (:top-up/reviewed-by entry)
              :guest/reference     (:guest/reference entry)}]))))
@@ -30,7 +27,7 @@
  ::top-ups-sorted
  :<- [::top-ups-map]
  (fn [top-ups-map _]
-   (sort-by (juxt #(if (= :pending (:top-up/status %)) 0 1)
+   (sort-by (juxt #(if (= :active (:top-up/status %)) 0 1)
                   #(- (.getTime (js/Date. (:top-up/requested-at %)))))
             (vals top-ups-map))))
 

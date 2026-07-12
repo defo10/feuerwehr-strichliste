@@ -1,6 +1,14 @@
 (ns feuerwehr-strichliste.subs
   (:require
-   [re-frame.core :as re-frame]))
+   [re-frame.core :as re-frame]
+   [feuerwehr-strichliste.ledger :as ledger]))
+
+;; thin extractor: item-id → name only. Stock changes rewrite [:snapshot :items] constantly,
+;; but leave this map =-equal, so downstream ledger projections are not recomputed.
+(re-frame/reg-sub
+ ::item-names
+ (fn [db _]
+   (update-vals (get-in db [:snapshot :items]) :item/name)))
 
 (re-frame/reg-sub
  ::active-panel
@@ -33,13 +41,27 @@
  (fn [db [_ user-id]]
    (rseq (get-in db [:snapshot :users user-id :user/history] []))))
 
+;; a user's history projected into ledger view models, newest first
 (re-frame/reg-sub
- ::user-history
- :<- [::current-user]
- (fn [user _]
+ ::user-ledger-for
+ (fn [[_ user-id] _]
+   [(re-frame/subscribe [::item-names])
+    (re-frame/subscribe [::user-events-for user-id])])
+ (fn [[item-names events] _]
+   (mapv #(ledger/history-entry->ledger item-names %) events)))
+
+;; the current user's history projected into ledger view models and grouped into sessions
+;; (entries sharing a timestamp — a checkout and its top-up), newest session first
+(re-frame/reg-sub
+ ::current-user-ledger
+ (fn [_ _]
+   [(re-frame/subscribe [::item-names])
+    (re-frame/subscribe [::current-user])])
+ (fn [[item-names user] _]
    (when user
      (->> (:user/history user)
-          (group-by :history/timestamp)
+          (map #(ledger/history-entry->ledger item-names %))
+          (group-by :ledger/timestamp)
           (sort-by key)
           reverse
           (map val)))))

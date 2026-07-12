@@ -58,7 +58,7 @@
   (let [status       (:top-up/status top-up)
         reviewed-by (get-in users-map [(:top-up/reviewed-by top-up) :user/name])]
     (case status
-      :pending
+      :active
       [:td
        [:div.buttons.are-small
         [:button.button.is-success.is-small

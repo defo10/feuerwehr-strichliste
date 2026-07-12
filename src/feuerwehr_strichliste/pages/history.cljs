@@ -3,7 +3,7 @@
    [re-frame.core :as re-frame]
    [feuerwehr-strichliste.events :as events]
    [feuerwehr-strichliste.subs :as app-subs]
-   [feuerwehr-strichliste.item.subs :as item-subs]
+   [feuerwehr-strichliste.ledger :as ledger]
    [feuerwehr-strichliste.item.views :refer [format-price]]))
 
 (defn- format-timestamp [ts]
@@ -33,27 +33,14 @@
     (neg? cents) "var(--color-on-surface)"
     :else        "var(--color-on-surface-muted)"))
 
-(defn- top-up-cancelled? [top-up]
-  (= :cancelled (:history/status top-up)))
-
-(defn- checkout-voided? [checkout]
-  (= :voided (:history/status checkout)))
-
-(defn- order-total [entries]
-  (reduce (fn [s {:keys [quantity unit-price]}] (+ s (* quantity unit-price))) 0 entries))
-
-;; net balance impact of a session group: top-ups add, orders subtract.
+;; net balance impact of a session group of ledger entries: top-ups add, orders subtract.
 ;; cancelled top-ups and voided checkouts had their balance effect reversed, so they count as 0.
-(defn session-net [events]
-  (let [checkout   (some #(when (= :checkout (:history/type %)) %) events)
-        top-up     (some #(when (= :top-up (:history/type %)) %) events)
-        order-net  (if (checkout-voided? checkout) 0 (order-total (:checkout/entries checkout)))
-        top-up-net (if (top-up-cancelled? top-up) 0 (or (:top-up/amount top-up) 0))]
-    (- top-up-net order-net)))
+(defn session-net [ledgers]
+  (reduce + 0 (map ledger/net-amount ledgers)))
 
 (defn- top-up-row [top-up]
-  (let [cancelled? (top-up-cancelled? top-up)
-        reviewer   (:top-up/reviewed-by-name top-up)]
+  (let [cancelled? (:ledger/reversed? top-up)
+        reviewer   (:ledger/reviewer top-up)]
     [:tr {:style {:border-top "1px solid var(--color-outline)"
                   :color      (if cancelled? "var(--color-on-surface-muted)" "#22863a")}}
      [:td {:colSpan 3 :style {:padding "0.3rem 0"}}
@@ -63,16 +50,16 @@
          (str "storniert" (when reviewer (str " von " reviewer)))])]
      [:td {:style {:text-align "right" :padding "0.3rem 0 0.3rem 1rem"
                    :text-decoration (when cancelled? "line-through")}}
-      (str "+ " (format-price (:top-up/amount top-up)))]]))
+      (str "+ " (format-price (:ledger/amount top-up)))]]))
 
-(defn session-card [events items-map]
-  (let [checkout    (some #(when (= :checkout (:history/type %)) %) events)
-        top-up      (some #(when (= :top-up (:history/type %)) %) events)
-        ts          (:history/timestamp (first events))
-        entries     (:checkout/entries checkout)
-        voided?     (checkout-voided? checkout)
-        voided-by   (:void/reviewed-by-name checkout)
-        net         (session-net events)]
+(defn session-card [ledgers]
+  (let [checkout    (some #(when (= :checkout (:ledger/kind %)) %) ledgers)
+        top-up      (some #(when (= :top-up (:ledger/kind %)) %) ledgers)
+        ts          (:ledger/timestamp (first ledgers))
+        entries     (:ledger/lines checkout)
+        voided?     (:ledger/reversed? checkout)
+        voided-by   (:ledger/reviewer checkout)
+        net         (session-net ledgers)]
     [:div {:style {:background    "var(--color-surface)"
                    :border        "1px solid var(--color-outline)"
                    :border-radius "var(--radius)"
@@ -103,18 +90,17 @@
           [:th {:style (assoc th-style :text-align "right" :padding-left "1rem")} "Gesamt"]]]
         [:tbody
          (let [strike (when voided? "line-through")]
-           (for [{:keys [item-id quantity unit-price]} entries]
+           (for [{:keys [item-id name quantity unit-price total]} entries]
              ^{:key item-id}
              [:tr
-              [:td {:style {:padding "0.2rem 0" :text-decoration strike}}
-               (or (get-in items-map [item-id :item/name]) (str item-id))]
+              [:td {:style {:padding "0.2rem 0" :text-decoration strike}} name]
               [:td {:style {:text-align "right" :padding "0.2rem 0 0.2rem 1rem" :text-decoration strike}} quantity]
               [:td {:style {:text-align "right" :padding "0.2rem 0 0.2rem 1rem" :text-decoration strike}} (format-price unit-price)]
               [:td {:style {:text-align "right" :padding "0.2rem 0 0.2rem 1rem" :text-decoration strike}}
-               (format-price (* quantity unit-price))]]))
+               (format-price total)]]))
          (when top-up [top-up-row top-up])]]
-       (let [cancelled? (top-up-cancelled? top-up)
-             reviewer   (:top-up/reviewed-by-name top-up)]
+       (let [cancelled? (:ledger/reversed? top-up)
+             reviewer   (:ledger/reviewer top-up)]
          [:div {:style {:display "flex" :justify-content "space-between" :font-size "0.875rem"}}
           [:span
            [:span {:style (when cancelled? {:text-decoration "line-through"})} "Einzahlung"]
@@ -123,11 +109,10 @@
               (str "storniert" (when reviewer (str " von " reviewer)))])]
           [:strong {:style {:color (if cancelled? "var(--color-on-surface-muted)" "#22863a")
                             :text-decoration (when cancelled? "line-through")}}
-           (str "+ " (format-price (:top-up/amount top-up)))]]))]))
+           (str "+ " (format-price (:ledger/amount top-up)))]]))]))
 
 (defn history-page []
-  (let [history   (re-frame/subscribe [::app-subs/user-history])
-        items-map (re-frame/subscribe [::item-subs/items-map])]
+  (let [sessions (re-frame/subscribe [::app-subs/current-user-ledger])]
     (fn []
       [:<>
        [:nav.top-nav
@@ -139,9 +124,9 @@
                                      :left      "50%"
                                      :transform "translateX(-50%)"}} "Verlauf"]]
        [:div {:style {:padding "1.5rem"}}
-        (if (empty? @history)
+        (if (empty? @sessions)
           [:p {:style {:color "var(--color-on-surface-muted)"}} "Noch keine Aktivität"]
           (doall
-           (for [group @history]
-             ^{:key (:history/timestamp (first group))}
-             [session-card group @items-map])))]])))
+           (for [group @sessions]
+             ^{:key (:ledger/timestamp (first group))}
+             [session-card group])))]])))
