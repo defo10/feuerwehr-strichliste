@@ -55,7 +55,7 @@
       :inactive [:span.tag label])))
 
 (defn- event-details [event items-map]
-  (let [ref    (:checkout/reference event)
+  (let [ref    (:guest/reference event)
         suffix (when (seq ref) (str " (" ref ")"))]
     (case (:history/type event)
       :checkout

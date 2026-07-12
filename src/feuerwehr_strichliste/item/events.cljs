@@ -34,19 +34,20 @@
  ::load-images
  (fn-traced [{:keys [db]} _]
             (let [item-ids (->> (vals (get-in db [:snapshot :items]))
-                                (keep :item/image-key))]
+                                (filter :item/has-image?)
+                                (map :item/id))]
               (when (seq item-ids)
                 {:load-item-images! item-ids}))))
 
 (re-frame/reg-event-db
  ::edit-item
  (fn-traced [db [_ item]]
-            (assoc-in db [:ui :editing-item] item)))
+            (assoc-in db [:ui :editing-item-id] (:item/id item))))
 
 (re-frame/reg-event-db
  ::close-edit
  (fn-traced [db _]
-            (assoc-in db [:ui :editing-item] nil)))
+            (assoc-in db [:ui :editing-item-id] nil)))
 
 (re-frame/reg-event-fx
  ::item-update
@@ -75,7 +76,7 @@
                                          :item/type       type
                                          :item/name       name
                                          :item/price      price}
-                                        (when image {:item/image-key id}))))]
+                                        (when image {:item/has-image? true}))))]
                           [snapshot event])
                         [(:snapshot db) nil])
 
@@ -167,7 +168,7 @@
                                :event/timestamp  ts
                                :event/actor      user-id
                                :checkout/entries entries}
-                              {:checkout/reference ref})))]
+                              {:guest/reference ref})))]
                       [snapshot event])
                     [(:snapshot db) nil])
                   [snap2 tu-event]
@@ -183,7 +184,7 @@
                                :event/actor     user-id
                                :event/subject   (:user-id pending-tu)
                                :top-up/amount   (:amount pending-tu)}
-                              {:checkout/reference ref})))]
+                              {:guest/reference ref})))]
                       [snapshot event])
                     [snap1 nil])
                   events (filterv some? [cart-event tu-event])]
@@ -304,7 +305,7 @@
                                                           :item/price      price}
                                                          ;; stock is drink-only
                                                          (when (= type :drink) {:item/stock stock})
-                                                         (when image {:item/image-key id}))))
+                                                         (when image {:item/has-image? true}))))
                       item-id (:event/id event)
                       db'     (cond-> (assoc db :snapshot snapshot)
                                 image (assoc-in [:ui :item-images item-id]

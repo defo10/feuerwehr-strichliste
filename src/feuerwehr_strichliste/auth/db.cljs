@@ -2,4 +2,4 @@
 
 (def default-ui
   {:current-user-id nil
-   :pin             {:user nil :digits "" :error nil :success false}})
+   :pin             {:user-id nil :digits "" :error nil :success false}})

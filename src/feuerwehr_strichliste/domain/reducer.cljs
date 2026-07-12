@@ -1,7 +1,7 @@
 (ns feuerwehr-strichliste.domain.reducer
   (:require
    ["uuid" :refer [v7]]
-   [feuerwehr-strichliste.schema :as schema]
+   [feuerwehr-strichliste.schema.domain :as schema]
    [malli.core :as m]
    [malli.error :as me]))
 
@@ -44,13 +44,13 @@
              :user/history  []}))
 
 (defmethod reduce-event :item/edited
-  [snapshot {:keys [item/id item/type item/name item/price item/image-key]}]
+  [snapshot {:keys [item/id item/type item/name item/price item/has-image?]}]
   (update-in snapshot [:items id]
              (fn [item]
-               (let [merged (merge-non-nil item {:item/type      type
-                                                 :item/name      name
-                                                 :item/price     price
-                                                 :item/image-key image-key})]
+               (let [merged (merge-non-nil item {:item/type       type
+                                                 :item/name       name
+                                                 :item/price      price
+                                                 :item/has-image? has-image?})]
                  ;; keep the stock key consistent with the (possibly changed) type:
                  ;; drinks carry stock, food never does. A food→drink conversion seeds
                  ;; stock to 0; a following :item/stock-corrected sets the real value.
@@ -58,10 +58,6 @@
                    (= type :food)                (dissoc merged :item/stock)
                    (contains? merged :item/stock) merged
                    :else                         (assoc merged :item/stock 0))))))
-
-(defmethod reduce-event :item/restocked
-  [snapshot {:keys [item/id item/stock]}]
-  (assoc-in snapshot [:items id :item/stock] stock))
 
 (defmethod reduce-event :item/stock-corrected
   [snapshot {:keys [item/id item/stock]}]
@@ -81,18 +77,18 @@
                     item/name
                     item/price
                     item/stock
-                    item/image-key]}]
+                    item/has-image?]}]
   (assoc-in snapshot [:items id]
-            (cond-> {:item/id     id
-                     :item/type   type
-                     :item/name   name
-                     :item/price  price
-                     :item/status :active}
-              (= type :drink) (assoc :item/stock stock)
-              image-key       (assoc :item/image-key image-key))))
+            (cond-> {:item/id         id
+                     :item/type       type
+                     :item/name       name
+                     :item/price      price
+                     :item/status     :active
+                     :item/has-image? (boolean has-image?)}
+              (= type :drink) (assoc :item/stock stock))))
 
 (defmethod reduce-event :cart/checked-out
-  [snapshot {:keys [event/id event/actor event/subject event/timestamp checkout/entries checkout/reference]}]
+  [snapshot {:keys [event/id event/actor event/subject event/timestamp checkout/entries guest/reference]}]
   (let [uid (or subject actor)]
     (-> (reduce (fn [snap {:keys [item-id quantity unit-price]}]
                   (cond-> snap
@@ -111,10 +107,10 @@
                      :history/actor     actor
                      :history/status    :active
                      :checkout/entries  entries}
-                    {:checkout/reference reference})))))
+                    {:guest/reference reference})))))
 
 (defmethod reduce-event :balance/top-up-requested
-  [snapshot {:keys [event/id event/actor event/subject event/timestamp top-up/amount checkout/reference] :as event}]
+  [snapshot {:keys [event/id event/actor event/subject event/timestamp top-up/amount guest/reference] :as event}]
   (let [uid (or subject (:top-up/user-id event))]
     (-> snapshot
         (update-in [:users uid :user/balance] + amount)
@@ -126,7 +122,7 @@
                      :history/actor     actor
                      :history/status    :active
                      :top-up/amount     amount}
-                    {:checkout/reference reference})))))
+                    {:guest/reference reference})))))
 
 (defmethod reduce-event :balance/top-up-confirmed
   [snapshot {:keys [event/subject event/actor event/timestamp top-up/request-id]}]

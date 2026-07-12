@@ -1,5 +1,5 @@
 (ns feuerwehr-strichliste.db
-  (:require [feuerwehr-strichliste.schema :as schema]
+  (:require [feuerwehr-strichliste.schema.app :as schema]
             [feuerwehr-strichliste.domain.reducer :as reducer]
             [feuerwehr-strichliste.auth.db :as auth-db]
             [feuerwehr-strichliste.user.db :as user-db]

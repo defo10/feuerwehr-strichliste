@@ -1,4 +1,4 @@
-(ns feuerwehr-strichliste.schema
+(ns feuerwehr-strichliste.schema.domain
   (:require
    ["bcryptjs" :as bcrypt]
    [clojure.test.check.generators :as gen]
@@ -54,7 +54,7 @@
     [:void/reviewed-by      {:optional true} string?]
     [:void/reviewed-by-name {:optional true} string?]
     ;; only set when actor has :guest role
-    [:checkout/reference {:optional true} string?]]
+    [:guest/reference {:optional true} string?]]
    [:fn {:error/message "void review fields must be present exactly when the checkout is voided"}
     void-review-consistent?]])
 
@@ -81,7 +81,7 @@
     [:top-up/reviewed-by        {:optional true} string?]
     [:top-up/reviewed-by-name   {:optional true} string?]
     ;; only set when actor has :guest role
-    [:checkout/reference        {:optional true} string?]]
+    [:guest/reference           {:optional true} string?]]
    [:fn {:error/message "review fields must be present exactly when the top-up is confirmed or cancelled"}
     top-up-review-consistent?]])
 
@@ -101,7 +101,7 @@
   history entry carrying a reference implies the owning user has the :guest role."
   [{:keys [user/role user/history]}]
   (or (= :guest role)
-      (not-any? :checkout/reference history)))
+      (not-any? :guest/reference history)))
 
 (def User
   [:and
@@ -134,13 +134,13 @@
 (def Item
   [:and
    [:map
-    [:item/id        string?]
-    [:item/type      [:enum :drink :food]]
-    [:item/name      string?]
-    [:item/price     pos-int?]
-    [:item/stock     {:optional true} int?]
-    [:item/status    [:enum :active :inactive]]
-    [:item/image-key {:optional true} string?]]
+    [:item/id         string?]
+    [:item/type       [:enum :drink :food]]
+    [:item/name       string?]
+    [:item/price      pos-int?]
+    [:item/stock      {:optional true} int?]
+    [:item/status     [:enum :active :inactive]]
+    [:item/has-image? boolean?]]
    [:fn {:error/message "stock must be set for drinks and must not be set for food"}
     stock-matches-type?]])
 
@@ -165,7 +165,7 @@
     [:item/name       string?]
     [:item/price      pos-int?]
     [:item/stock      {:optional true} int?]
-    [:item/image-key  {:optional true} string?]]
+    [:item/has-image? {:optional true} boolean?]]
    [:fn {:error/message "stock must be set for drinks and must not be set for food"}
     stock-matches-type?]])
 
@@ -193,7 +193,7 @@
    [:event/subject    {:optional true} string?]
    [:checkout/entries CheckoutEntries]
    ;; only set when actor has :guest role
-   [:checkout/reference {:optional true} string?]])
+   [:guest/reference {:optional true} string?]])
 
 (def ItemEditedEvent
   [:map
@@ -205,16 +205,7 @@
    [:item/type       [:enum :drink :food]]
    [:item/name       string?]
    [:item/price      pos-int?]
-   [:item/image-key  {:optional true} string?]])
-
-(def ItemRestockedEvent
-  [:map
-   [:event/id        string?]
-   [:event/timestamp string?]
-   [:event/actor     string?]
-   [:event/type      [:= :item/restocked]]
-   [:item/id         string?]
-   [:item/stock      nat-int?]])
+   [:item/has-image? {:optional true} boolean?]])
 
 (def ItemStockCorrectedEvent
   [:map
@@ -264,7 +255,7 @@
    [:event/subject   string?]
    [:top-up/amount   pos-int?]
    ;; only set when actor has :guest role
-   [:checkout/reference {:optional true} string?]])
+   [:guest/reference {:optional true} string?]])
 
 (def TopUpConfirmedEvent
   [:map
@@ -284,17 +275,6 @@
    [:event/subject      string?]
    [:top-up/request-id  string?]
    [:top-up/amount      pos-int?]])
-
-(def TopUp
-  [:map
-   [:top-up/id           string?]
-   [:top-up/user-id      string?]
-   [:top-up/amount       pos-int?]
-   [:top-up/requested-at string?]
-   [:top-up/requested-by string?]
-   [:top-up/status       [:enum :pending :confirmed :cancelled]]
-   [:top-up/reviewed-at  {:optional true} string?]
-   [:top-up/reviewed-by  {:optional true} string?]])
 
 (def TransactionVoidedEvent
   [:map
@@ -322,48 +302,12 @@
    [:fn {:error/message "each item must be stored under its own :item/id"}
     (fn [{:keys [items]}] (keyed-by-id? :item/id items))]])
 
-(def Ui
-  [:map
-   ;; auth
-   [:current-user-id [:maybe string?]]
-   [:pin [:map
-          [:user    [:maybe User]]
-          [:digits  string?]
-          [:error   [:maybe string?]]
-          [:success boolean?]]]
-   ;; user
-   [:search-query  string?]
-   [:editing-user  [:maybe User]]
-   [:profile-open? boolean?]
-   ;; item
-   [:cart         [:map-of string? nat-int?]]
-   [:active-tab   [:enum :drink :food]]
-   [:receipt      [:maybe map?]]
-   [:item-images  [:map-of string? string?]]
-   [:editing-item [:maybe Item]]
-   ;; top-up (lazily set, not in default-ui)
-   [:pending-top-up  {:optional true} [:maybe [:map [:user-id string?] [:amount pos-int?]]]]
-   [:top-up-editing? {:optional true} [:maybe boolean?]]
-   ;; general (lazily set, not in default-ui)
-   [:error        {:optional true} [:maybe [:map [:type keyword?] [:message string?]]]]
-   [:activity-log {:optional true} [:maybe [:sequential map?]]]
-   ;; rfid (lazily set, not in default-ui)
-   [:pending-rfid {:optional true} [:maybe string?]]
-   [:rfid-toast   {:optional true} [:maybe [:map [:message string?] [:type keyword?]]]]])
-
-(def AppDb
-  [:map
-   [:snapshot     Snapshot]
-   [:ui           Ui]
-   [:active-panel {:optional true} keyword?]])
-
 (def DomainEvent
   [:multi {:dispatch :event/type}
    [:user/created              UserCreatedEvent]
    [:user/updated              UserUpdatedEvent]
    [:item/created              ItemCreatedEvent]
    [:item/edited               ItemEditedEvent]
-   [:item/restocked            ItemRestockedEvent]
    [:item/stock-corrected      ItemStockCorrectedEvent]
    [:item/deactivated          ItemDeactivatedEvent]
    [:item/reactivated          ItemReactivatedEvent]

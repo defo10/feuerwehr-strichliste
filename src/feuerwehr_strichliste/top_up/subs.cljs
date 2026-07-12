@@ -24,7 +24,7 @@
                                     :cancelled :cancelled)
              :top-up/reviewed-at  (:top-up/reviewed-at entry)
              :top-up/reviewed-by  (:top-up/reviewed-by entry)
-             :checkout/reference  (:checkout/reference entry)}]))))
+             :guest/reference     (:guest/reference entry)}]))))
 
 (re-frame/reg-sub
  ::top-ups-sorted

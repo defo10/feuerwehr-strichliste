@@ -9,9 +9,16 @@
    (get-in db [:snapshot :users])))
 
 (re-frame/reg-sub
- ::editing-user
+ ::editing-user-id
  (fn [db _]
-   (get-in db [:ui :editing-user])))
+   (get-in db [:ui :editing-user-id])))
+
+(re-frame/reg-sub
+ ::editing-user
+ :<- [::editing-user-id]
+ :<- [::users-map]
+ (fn [[id users-map] _]
+   (get users-map id)))
 
 (re-frame/reg-sub
  ::profile-open?

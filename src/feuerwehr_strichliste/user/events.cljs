@@ -10,12 +10,12 @@
 (re-frame/reg-event-db
  ::edit-user
  (fn-traced [db [_ user]]
-            (assoc-in db [:ui :editing-user] user)))
+            (assoc-in db [:ui :editing-user-id] (:user/id user))))
 
 (re-frame/reg-event-db
  ::close-edit
  (fn-traced [db _]
-            (assoc-in db [:ui :editing-user] nil)))
+            (assoc-in db [:ui :editing-user-id] nil)))
 
 (re-frame/reg-event-db
  ::open-profile

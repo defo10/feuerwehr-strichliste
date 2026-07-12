@@ -1,0 +1,31 @@
+(ns feuerwehr-strichliste.schema.ui
+  (:require
+   [feuerwehr-strichliste.schema.domain :as domain]))
+
+(def Ui
+  [:map
+   ;; auth
+   [:current-user-id [:maybe string?]]
+   [:pin [:map
+          [:user-id [:maybe string?]]
+          [:digits  string?]
+          [:error   [:maybe string?]]
+          [:success boolean?]]]
+   ;; user
+   [:search-query    string?]
+   [:editing-user-id [:maybe string?]]
+   [:profile-open?   boolean?]
+   ;; item
+   [:cart            [:map-of string? nat-int?]]
+   [:active-tab      [:enum :drink :food]]
+   [:item-images     [:map-of string? string?]]
+   [:editing-item-id [:maybe string?]]
+   ;; top-up (lazily set, not in default-ui)
+   [:pending-top-up  {:optional true} [:maybe [:map [:user-id string?] [:amount pos-int?]]]]
+   [:top-up-editing? {:optional true} [:maybe boolean?]]
+   ;; general (lazily set, not in default-ui)
+   [:error        {:optional true} [:maybe [:map [:type keyword?] [:message string?]]]]
+   [:activity-log {:optional true} [:maybe [:sequential domain/DomainEvent]]]
+   ;; rfid (lazily set, not in default-ui)
+   [:pending-rfid {:optional true} [:maybe string?]]
+   [:rfid-toast   {:optional true} [:maybe [:map [:message string?] [:type keyword?]]]]])

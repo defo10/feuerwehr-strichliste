@@ -14,7 +14,6 @@
    [:balance/top-up-requested "Einzahlung beantragt"]
    [:balance/top-up-confirmed "Einzahlung bestätigt"]
    [:balance/top-up-cancelled "Einzahlung storniert"]
-   [:item/restocked           "Artikel aufgefüllt"]
    [:item/stock-corrected     "Inventur"]
    [:item/created             "Artikel erstellt"]
    [:item/edited              "Artikel bearbeitet"]
@@ -78,11 +77,6 @@
           [:span.has-text-weight-semibold (format-price (:top-up/amount req))]
           (str " für " (get-in users-map [(:event/subject req) :user/name] "?"))])])
 
-    :item/restocked
-    [:td.is-size-7.has-text-grey
-     [:span.has-text-weight-semibold (str "+" (:item/stock event))]
-     (str " · " (get-in items-map [(:item/id event) :item/name] "?"))]
-
     :item/stock-corrected
     [:td.is-size-7.has-text-grey
      (str (get-in items-map [(:item/id event) :item/name] "?") " ")
@@ -105,7 +99,7 @@
   (let [actor-id   (:event/actor event)
         subject-id (:event/subject event)
         actor-name (get-in users-map [actor-id :user/name] "?")
-        ref        (:checkout/reference event)
+        ref        (:guest/reference event)
         base-name  (if (and subject-id (not= subject-id actor-id))
                      (str (get-in users-map [subject-id :user/name] "?")
                           " (durch " actor-name ")")

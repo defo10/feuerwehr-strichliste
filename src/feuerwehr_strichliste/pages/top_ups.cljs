@@ -20,7 +20,7 @@
                          (map (fn [t]
                                 (str "<tr>"
                                      "<td>" (util/format-date (:top-up/requested-at t)) "</td>"
-                                     "<td>" (user-display users-map (:top-up/user-id t) (:checkout/reference t)) "</td>"
+                                     "<td>" (user-display users-map (:top-up/user-id t) (:guest/reference t)) "</td>"
                                      "<td>Einzahlung</td>"
                                      "<td>" (format-price (:top-up/amount t)) "</td>"
                                      "<td>" (get-in users-map [(:top-up/reviewed-by t) :user/name] "?") "</td>"
@@ -86,7 +86,7 @@
 
 (defn- top-up-row [top-up users-map]
   (let [status    (:top-up/status top-up)
-        user-name (user-display users-map (:top-up/user-id top-up) (:checkout/reference top-up))]
+        user-name (user-display users-map (:top-up/user-id top-up) (:guest/reference top-up))]
     [:tr {:class (when (= status :cancelled) "has-text-grey")}
      [:td user-name]
      [:td.has-text-weight-semibold (format-price (:top-up/amount top-up))]

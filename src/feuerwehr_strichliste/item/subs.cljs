@@ -20,9 +20,16 @@
    (get cart item-id 0)))
 
 (re-frame/reg-sub
- ::editing-item
+ ::editing-item-id
  (fn [db _]
-   (get-in db [:ui :editing-item])))
+   (get-in db [:ui :editing-item-id])))
+
+(re-frame/reg-sub
+ ::editing-item
+ :<- [::editing-item-id]
+ :<- [::items-map]
+ (fn [[id items-map] _]
+   (get items-map id)))
 
 (re-frame/reg-sub
  ::can-manage-items?

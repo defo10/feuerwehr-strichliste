@@ -53,7 +53,7 @@
         rfid-toast   (re-frame/subscribe [::auth-subs/rfid-toast])
         search-query (r/atom "")]
     (fn []
-      (let [{:keys [user] :as pin} @pin-state
+      (let [{:keys [user-id] :as pin} @pin-state
             toast        @rfid-toast
             all          @all-users
             active       (filter #(= :active (:user/status %)) all)
@@ -74,7 +74,7 @@
              (for [u group]
                ^{:key (:user/id u)} [user-card u])])]
          [alphabet-bar {:used-letters used-letters :id-prefix "letter-"}]
-         (when user [pin-modal pin])
+         (when user-id [pin-modal pin])
          (when toast
            [:div.rfid-toast {:class (str "rfid-toast--" (name (:type toast)))}
             (:message toast)])

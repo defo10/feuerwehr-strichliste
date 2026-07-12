@@ -8,12 +8,12 @@
 (re-frame/reg-event-db
  ::open-pin-modal
  (fn-traced [db [_ user]]
-            (assoc-in db [:ui :pin] {:user user :digits "" :error nil :success false})))
+            (assoc-in db [:ui :pin] {:user-id (:user/id user) :digits "" :error nil :success false})))
 
 (re-frame/reg-event-db
  ::close-pin-modal
  (fn-traced [db _]
-            (assoc-in db [:ui :pin :user] nil)))
+            (assoc-in db [:ui :pin :user-id] nil)))
 
 (re-frame/reg-event-db
  ::pin-backspace
@@ -32,7 +32,8 @@
                                 (assoc-in [:ui :pin :error] nil))]
               (if-not complete?
                 {:db db'}
-                (let [user                       (get-in db [:ui :pin :user])
+                (let [user-id                    (get-in db [:ui :pin :user-id])
+                      user                       (get-in db [:snapshot :users user-id])
                       valid?                     (bcrypt/compareSync new-pin (:user/pin-hash user))
                       {:keys [snapshot event]}   (reducer/apply-event
                                                   (:snapshot db)
@@ -67,9 +68,8 @@
               {:db       (-> db
                              (assoc :snapshot snapshot)
                              (assoc-in [:ui :current-user-id] nil)
-                             (assoc-in [:ui :pin] {:user nil :digits "" :error nil :success false})
+                             (assoc-in [:ui :pin] {:user-id nil :digits "" :error nil :success false})
                              (assoc-in [:ui :cart] {})
-                             (assoc-in [:ui :receipt] nil)
                              (assoc-in [:ui :active-tab] :drink))
                :persist! {:events [event] :snapshot snapshot}
                :navigate :home})))
