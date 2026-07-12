@@ -84,7 +84,7 @@
           (let [entry (->> (get-in @rf-db/app-db [:snapshot :users user-id :user/history])
                            (some #(when (= :checkout (:history/type %)) %)))]
             (is (= :voided (:history/status entry)))
-            (is (= "Test" (:void/reviewed-by-name entry)))
+            (is (= user-id (:void/reviewed-by entry)))
             (is (= 0 (get-in @rf-db/app-db [:snapshot :users user-id :user/balance])))))))))
 
 (deftest converting-drink-to-food-drops-stock

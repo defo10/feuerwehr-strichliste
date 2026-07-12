@@ -53,10 +53,11 @@
                    :text-decoration (when cancelled? "line-through")}}
       (format-net amount)]]))
 
-(defn session-card [ledgers]
+(defn session-card [owner-id ledgers]
   (let [checkout    (some #(when (= :checkout (:ledger/kind %)) %) ledgers)
         top-up      (some #(when (= :top-up (:ledger/kind %)) %) ledgers)
         ts          (:ledger/timestamp (first ledgers))
+        creator     (some #(ledger/creator-of owner-id %) ledgers)
         entries     (:ledger/lines checkout)
         voided?     (:ledger/reversed? checkout)
         voided-by   (:ledger/reviewer checkout)
@@ -74,7 +75,8 @@
                     :padding-bottom  "0.5rem"
                     :border-bottom   "1px solid var(--color-outline)"}}
       [:span {:style {:font-size "0.875rem" :color "var(--color-on-surface-muted)"}}
-       (format-timestamp ts)]
+       (format-timestamp ts)
+       (when creator [:span {:style {:margin-left "0.4rem"}} (str "· via " creator)])]
       [:strong {:style {:color (net-color net)}} (format-net net)]]
      (if checkout
        [:table {:style {:width "100%" :border-collapse "collapse" :font-size "0.875rem"
@@ -114,21 +116,23 @@
            (format-net amount)]]))]))
 
 (defn history-page []
-  (let [sessions (re-frame/subscribe [::app-subs/current-user-ledger])]
+  (let [sessions     (re-frame/subscribe [::app-subs/current-user-ledger])
+        current-user (re-frame/subscribe [::app-subs/current-user])]
     (fn []
-      [:<>
-       [:nav.top-nav
-        [:button.button.is-ghost
-         {:on-click #(re-frame/dispatch [::events/navigate :overview])}
-         [:span.icon [:i.fas.fa-arrow-left]]
-         [:span "Zurück"]]
-        [:span.top-nav-name {:style {:position  "absolute"
-                                     :left      "50%"
-                                     :transform "translateX(-50%)"}} "Verlauf"]]
-       [:div {:style {:padding "1.5rem"}}
-        (if (empty? @sessions)
-          [:p {:style {:color "var(--color-on-surface-muted)"}} "Noch keine Aktivität"]
-          (doall
-           (for [group @sessions]
-             ^{:key (:ledger/timestamp (first group))}
-             [session-card group])))]])))
+      (let [owner-id (:user/id @current-user)]
+        [:<>
+         [:nav.top-nav
+          [:button.button.is-ghost
+           {:on-click #(re-frame/dispatch [::events/navigate :overview])}
+           [:span.icon [:i.fas.fa-arrow-left]]
+           [:span "Zurück"]]
+          [:span.top-nav-name {:style {:position  "absolute"
+                                       :left      "50%"
+                                       :transform "translateX(-50%)"}} "Verlauf"]]
+         [:div {:style {:padding "1.5rem"}}
+          (if (empty? @sessions)
+            [:p {:style {:color "var(--color-on-surface-muted)"}} "Noch keine Aktivität"]
+            (doall
+             (for [group @sessions]
+               ^{:key (:ledger/timestamp (first group))}
+               [session-card owner-id group])))]]))))

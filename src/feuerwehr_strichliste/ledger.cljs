@@ -18,11 +18,12 @@
    :total      (* quantity unit-price)})
 
 (defn history-entry->ledger
-  "Project a :user/history entry into a ledger view model. `item-names` maps item-id → name;
-   pass {} when names aren't needed (e.g. computing a net amount)."
-  [item-names {:keys [history/type history/id history/timestamp history/actor
-                      history/status guest/reference]
-               :as   entry}]
+  "Project a :user/history entry into a ledger view model. `item-names` maps item-id → name and
+   `user-names` maps user-id → name; the entry stores only ids, names are resolved here at read
+   time. Pass {} {} when names aren't needed (e.g. computing a net amount)."
+  [item-names user-names {:keys [history/type history/id history/timestamp history/actor
+                                 history/status guest/reference]
+                          :as   entry}]
   (case type
     :checkout
     (let [entries (:checkout/entries entry)]
@@ -30,6 +31,7 @@
        :ledger/kind             :checkout
        :ledger/timestamp        timestamp
        :ledger/actor-id         actor
+       :ledger/actor-name       (get user-names actor)
        :ledger/status           status
        :ledger/reference        reference
        :ledger/lines            (mapv #(line item-names %) entries)
@@ -37,12 +39,13 @@
        :ledger/reversed?        (= :voided status)
        :ledger/awaiting-review? false
        :ledger/confirmed?       false
-       :ledger/reviewer         (:void/reviewed-by-name entry)})
+       :ledger/reviewer         (get user-names (:void/reviewed-by entry))})
     :top-up
     {:ledger/id               id
      :ledger/kind             :top-up
      :ledger/timestamp        timestamp
      :ledger/actor-id         actor
+     :ledger/actor-name       (get user-names actor)
      :ledger/status           status
      :ledger/reference        reference
      :ledger/lines            []
@@ -50,7 +53,14 @@
      :ledger/reversed?        (= :cancelled status)
      :ledger/awaiting-review? (= :active status)
      :ledger/confirmed?       (= :confirmed status)
-     :ledger/reviewer         (:top-up/reviewed-by-name entry)}))
+     :ledger/reviewer         (get user-names (:top-up/reviewed-by entry))}))
+
+(defn creator-of
+  "Name of who performed the entry, when that wasn't the account owner (an admin acting on their
+   behalf); nil for a user's own actions."
+  [owner-id {:ledger/keys [actor-id actor-name]}]
+  (when (and (not= actor-id owner-id) actor-name)
+    actor-name))
 
 (defn net-amount
   "Balance impact of a ledger entry: reversed entries (voided/cancelled) had their effect

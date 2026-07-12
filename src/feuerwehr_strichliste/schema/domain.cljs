@@ -38,11 +38,11 @@
 
 (defn- void-review-consistent?
   "A checkout's void review fields (who/when it was voided) are present exactly when the
-  entry is voided: all three are set iff :history/status is :voided."
+  entry is voided: both are set iff :history/status is :voided."
   [{:keys [history/status] :as entry}]
-  (let [present (remove nil? ((juxt :void/reviewed-at :void/reviewed-by :void/reviewed-by-name) entry))]
+  (let [present (remove nil? ((juxt :void/reviewed-at :void/reviewed-by) entry))]
     (if (= :voided status)
-      (= 3 (count present))
+      (= 2 (count present))
       (empty? present))))
 
 (def CheckoutHistoryEntry
@@ -54,10 +54,9 @@
     [:history/actor     string?]
     [:history/status    [:enum :active :voided]]
     [:checkout/entries  CheckoutEntries]
-    ;; set together, exactly when the checkout is voided
-    [:void/reviewed-at      {:optional true} string?]
-    [:void/reviewed-by      {:optional true} string?]
-    [:void/reviewed-by-name {:optional true} string?]
+    ;; set together, exactly when the checkout is voided (reviewer id — name resolved at read time)
+    [:void/reviewed-at {:optional true} string?]
+    [:void/reviewed-by {:optional true} string?]
     ;; only set when actor has :guest role
     [:guest/reference {:optional true} string?]]
    [:fn {:error/message "void review fields must be present exactly when the checkout is voided"}
@@ -65,12 +64,12 @@
 
 (defn- top-up-review-consistent?
   "A top-up's review fields (who/when it was confirmed or cancelled) are present exactly when
-  the request has been reviewed: all three are set iff :history/status is not :active."
+  the request has been reviewed: both are set iff :history/status is not :active."
   [{:keys [history/status] :as entry}]
-  (let [present (remove nil? ((juxt :top-up/reviewed-at :top-up/reviewed-by :top-up/reviewed-by-name) entry))]
+  (let [present (remove nil? ((juxt :top-up/reviewed-at :top-up/reviewed-by) entry))]
     (if (= :active status)
       (empty? present)
-      (= 3 (count present)))))
+      (= 2 (count present)))))
 
 (def TopUpHistoryEntry
   [:and
@@ -81,12 +80,11 @@
     [:history/actor        string?]
     [:history/status       [:enum :active :confirmed :cancelled]]
     [:top-up/amount        TopUpAmount]
-    ;; set together, exactly once the request has been reviewed (confirmed or cancelled)
-    [:top-up/reviewed-at        {:optional true} string?]
-    [:top-up/reviewed-by        {:optional true} string?]
-    [:top-up/reviewed-by-name   {:optional true} string?]
+    ;; set together, once reviewed (confirmed or cancelled) — reviewer id, name resolved at read time
+    [:top-up/reviewed-at {:optional true} string?]
+    [:top-up/reviewed-by {:optional true} string?]
     ;; only set when actor has :guest role
-    [:guest/reference           {:optional true} string?]]
+    [:guest/reference    {:optional true} string?]]
    [:fn {:error/message "review fields must be present exactly when the top-up is confirmed or cancelled"}
     top-up-review-consistent?]])
 

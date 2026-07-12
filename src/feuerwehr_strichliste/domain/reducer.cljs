@@ -128,10 +128,9 @@
   [snapshot {:keys [event/subject event/actor event/timestamp top-up/request-id]}]
   (update-in snapshot [:users subject :user/history]
              update-history-entry! request-id
-             {:history/status          :confirmed
-              :top-up/reviewed-at      timestamp
-              :top-up/reviewed-by      actor
-              :top-up/reviewed-by-name (get-in snapshot [:users actor :user/name])}))
+             {:history/status     :confirmed
+              :top-up/reviewed-at timestamp
+              :top-up/reviewed-by actor}))
 
 (defmethod reduce-event :balance/top-up-cancelled
   [snapshot {:keys [event/subject event/actor event/timestamp top-up/request-id top-up/amount] :as event}]
@@ -140,10 +139,9 @@
         (update-in [:users uid :user/balance] - amount)
         (update-in [:users uid :user/history]
                    update-history-entry! request-id
-                   {:history/status          :cancelled
-                    :top-up/reviewed-at      timestamp
-                    :top-up/reviewed-by      actor
-                    :top-up/reviewed-by-name (get-in snapshot [:users actor :user/name])}))))
+                   {:history/status     :cancelled
+                    :top-up/reviewed-at timestamp
+                    :top-up/reviewed-by actor}))))
 
 (defmethod reduce-event :transaction/voided
   [snapshot {:keys [event/actor event/subject event/timestamp void/original-id checkout/entries]}]
@@ -158,10 +156,9 @@
               entries)
       (update-in [:users subject :user/history]
                  update-history-entry! original-id
-                 {:history/status         :voided
-                  :void/reviewed-at       timestamp
-                  :void/reviewed-by       actor
-                  :void/reviewed-by-name  (get-in snapshot [:users actor :user/name])})))
+                 {:history/status   :voided
+                  :void/reviewed-at timestamp
+                  :void/reviewed-by actor})))
 
 (defmethod reduce-event :auth/sign-in-attempted
   [snapshot _event]

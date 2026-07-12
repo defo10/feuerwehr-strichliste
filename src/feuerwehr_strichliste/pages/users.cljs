@@ -13,6 +13,7 @@
    [feuerwehr-strichliste.item.subs :as item-subs]
    [feuerwehr-strichliste.item.events :as item-events]
    [feuerwehr-strichliste.item.views :refer [checkout-form format-price]]
+   [feuerwehr-strichliste.ledger :as ledger]
    [feuerwehr-strichliste.top-up.events :as top-up-events]
    [feuerwehr-strichliste.top-up.views :refer [admin-top-up-form]]
    [feuerwehr-strichliste.domain.permissions :as permissions]
@@ -84,12 +85,10 @@
 
 (defn- user-event-panel [user on-top-up on-checkout on-edit]
   (let [events-sub        (re-frame/subscribe [::subs/user-ledger-for (:user/id user)])
-        users-map-sub     (re-frame/subscribe [::user-subs/users-map])
         current-user-sub  (re-frame/subscribe [::subs/current-user])
         show-all?         (r/atom false)]
     (fn [user on-top-up on-checkout on-edit]
       (let [all-events    @events-sub
-            users-map     @users-map-sub
             current-user  @current-user-sub
             can-confirm?  (permissions/can? (:user/role current-user) :confirm-top-ups)
             shown         (if (or @show-all? (<= (count all-events) 30))
@@ -119,7 +118,7 @@
                (for [event shown]
                  (let [status     (:ledger/status event)
                        cancelled? (:ledger/reversed? event)
-                       by-admin?  (not= (:ledger/actor-id event) (:user/id user))]
+                       creator    (ledger/creator-of (:user/id user) event)]
                    ^{:key (:ledger/id event)}
                    [:tr {:class (when cancelled? "has-text-grey")}
                     [:td {:style {:white-space "nowrap"}} (util/format-date (:ledger/timestamp event))]
@@ -128,9 +127,9 @@
                        :checkout  "Einkauf"
                        :top-up    "Einzahlung"
                        "")
-                     (when by-admin?
+                     (when creator
                        [:span.tag.is-info.is-light.ml-1 {:style {:font-size "0.65rem" :vertical-align "middle"}}
-                        (str "via " (get-in users-map [(:ledger/actor-id event) :user/name]))])]
+                        (str "via " creator)])]
                     [:td (entry-details event)]
                     [:td {:style {:white-space "nowrap"}}
                      (let [voidable? (or (= status :active)
@@ -146,7 +145,11 @@
                           "Stornieren"]
 
                          cancelled?
-                         [:span.tag.is-danger.is-light "Storniert"]))]])))]]
+                         [:<>
+                          [:span.tag.is-danger.is-light "Storniert"]
+                          (when-let [r (:ledger/reviewer event)]
+                            [:div.is-size-7.has-text-grey {:style {:white-space "nowrap"}}
+                             (str "von " r)])]))]])))]]
             (when (and (not @show-all?) (> (count all-events) 30))
               [:a.is-size-7
                {:on-click #(reset! show-all? true) :style {:cursor "pointer"}}
