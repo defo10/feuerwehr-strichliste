@@ -30,6 +30,14 @@
    ;; general (lazily set, not in default-ui)
    [:error        {:optional true} [:maybe [:map [:type keyword?] [:message string?]]]]
    [:activity-log {:optional true} [:maybe [:sequential domain/DomainEvent]]]
+   ;; settings / csv import (lazily set, not in default-ui)
+   ;; :rows is empty whenever :errors is non-empty — the import is all-or-nothing
+   [:import {:optional true}
+    [:maybe [:map
+             [:filename string?]
+             [:rows   [:sequential [:map [:name string?] [:amount int?]]]]
+             [:errors [:sequential [:map [:line pos-int?] [:message string?]]]]]]]
+   [:import-result {:optional true} [:maybe [:map [:count nat-int?]]]]
    ;; rfid (lazily set, not in default-ui)
    [:pending-rfid {:optional true} [:maybe string?]]
    [:rfid-toast   {:optional true} [:maybe [:map [:message string?] [:type keyword?]]]]])

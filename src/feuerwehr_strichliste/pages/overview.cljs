@@ -159,7 +159,11 @@
                [:button.button.is-light.is-small
                 {:on-click #(re-frame/dispatch [::events/navigate :activity])}
                 [:span.icon.is-small [:i.fas.fa-list]]
-                [:span "Aktivität"]]])]]
+                [:span "Aktivität"]]
+               [:button.button.is-light.is-small
+                {:on-click #(re-frame/dispatch [::events/navigate :settings])}
+                [:span.icon.is-small [:i.fas.fa-gear]]
+                [:span "Einstellungen"]]])]]
           [:div.tab-bar
            [:button.tab
             {:class    (when (= tab :drink) "tab--active")

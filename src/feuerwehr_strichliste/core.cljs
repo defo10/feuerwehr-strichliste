@@ -20,6 +20,9 @@
    [feuerwehr-strichliste.pages.top-ups :refer [top-ups-page]]
    [feuerwehr-strichliste.pages.history :refer [history-page]]
    [feuerwehr-strichliste.pages.activity :refer [activity-page]]
+   [feuerwehr-strichliste.pages.settings :refer [settings-page]]
+   [feuerwehr-strichliste.settings.events]
+   [feuerwehr-strichliste.settings.subs]
    [feuerwehr-strichliste.top-up.events]
    [feuerwehr-strichliste.top-up.subs]
    [feuerwehr-strichliste.auth.rfid-listener :as rfid-listener]))
@@ -32,13 +35,15 @@
 (defmethod panels :top-ups-panel [] [top-ups-page])
 (defmethod panels :history-panel [] [history-page])
 (defmethod panels :activity-panel [] [activity-page])
+(defmethod panels :settings-panel [] [settings-page])
 
 (def routes ["/" {""         :home
                   "overview" :overview
                   "users"    :users
                   "top-ups"  :top-ups
                   "history"  :history
-                  "activity" :activity}])
+                  "activity" :activity
+                  "settings" :settings}])
 
 (defn- parse [url]
   (bidi/match-route routes url))

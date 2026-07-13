@@ -2,6 +2,7 @@
   (:require
    [re-frame.core :as re-frame]
    [feuerwehr-strichliste.db :as db]
+   [feuerwehr-strichliste.domain.permissions :as permissions]
    [day8.re-frame.tracing :refer-macros [fn-traced]]))
 
 (re-frame/reg-event-db
@@ -32,7 +33,12 @@
 (re-frame/reg-event-fx
  ::set-active-panel
  (fn-traced [{:keys [db]} [_ active-panel]]
-            {:db (assoc db :active-panel active-panel)}))
+            ;; a typed URL must not open an admin page. The command handlers behind those pages
+            ;; check permissions themselves — this only keeps the UI from ever rendering.
+            (let [role (get-in db [:snapshot :users (get-in db [:ui :current-user-id]) :user/role])]
+              (if (permissions/can-view-panel? role active-panel)
+                {:db (assoc db :active-panel active-panel)}
+                {:navigate :home}))))
 
 (re-frame/reg-event-db
  :error

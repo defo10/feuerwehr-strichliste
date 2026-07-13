@@ -325,6 +325,12 @@
      :font-weight 700
      :padding     "0 2rem"}]
 
+   [:.import-status
+    {:font-weight 600
+     :margin      "1rem 0 0.5rem"}
+    [:&--error   {:color "var(--color-primary)"}]
+    [:&--success {:color "green"}]]
+
    [:.pin-modal-subtitle
     {:font-size (rem 1.25)
      :color     "var(--color-on-surface-muted)"
