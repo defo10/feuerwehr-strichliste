@@ -325,6 +325,18 @@
      :font-weight 700
      :padding     "0 2rem"}]
 
+   [:.pin-modal-subtitle
+    {:font-size (rem 1.25)
+     :color     "var(--color-on-surface-muted)"
+     :padding   "0 2rem"}]
+
+   [:.pin-modal-actions
+    {:width   "100%"
+     :padding "0 2rem 2rem"
+     ;; the keypad already carries 2rem of bottom padding — pull back over it so the
+     ;; cancel button sits at a normal distance below the keys
+     :margin-top (rem -2)}]
+
    [:.pin-modal-close
     {:align-self  "flex-end"
      :background  "none"

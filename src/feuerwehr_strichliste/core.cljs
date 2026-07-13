@@ -13,6 +13,7 @@
    [feuerwehr-strichliste.domain.effects]
    [feuerwehr-strichliste.item.events :as item-events]
    [feuerwehr-strichliste.components.error-overlay :refer [error-overlay]]
+   [feuerwehr-strichliste.auth.views :refer [pin-setup-modal]]
    [feuerwehr-strichliste.pages.home :refer [home-page]]
    [feuerwehr-strichliste.pages.overview :refer [overview-page]]
    [feuerwehr-strichliste.pages.users :refer [users-page]]
@@ -58,6 +59,9 @@
   (let [active-panel (re-frame/subscribe [::subs/active-panel])]
     [:<>
      (panels @active-panel)
+     ;; rendered above every panel, not inside one: the user is signed in, so routing is live
+     ;; and a panel-owned modal would be escapable by navigating away
+     [pin-setup-modal]
      [error-overlay]]))
 
 (defn dev-setup []

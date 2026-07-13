@@ -112,7 +112,8 @@
     [:user/id        string?]
     [:user/name      [:string {:gen/gen (gen/elements german-names)}]]
     [:user/role      [:enum :member :kitchen :admin :guest]]
-    [:user/pin-hash  [:string {:gen/gen (gen/return "$2b$10$fSviXQEHvZ/dHtwvKUREbOFZcc9Recla6YM4vFMmgbLb9hyNLpij.")}]]
+    ;; absent until the user sets a PIN on first sign-in; :guest accounts may stay pinless
+    [:user/pin-hash  {:optional true} [:string {:gen/gen (gen/return "$2b$10$fSviXQEHvZ/dHtwvKUREbOFZcc9Recla6YM4vFMmgbLb9hyNLpij.")}]]
     [:user/rfid-hash {:optional true} string?]
     [:user/status    [:enum :active :inactive]]
     ;; signed balance in cents; may go negative
@@ -155,7 +156,7 @@
    [:event/type      [:= :user/created]]
    [:user/name       string?]
    [:user/role       [:enum :member :kitchen :admin :guest]]
-   [:user/pin-hash   string?]])
+   [:user/pin-hash   {:optional true} string?]])
 
 (def ItemCreatedEvent
   [:and
@@ -186,6 +187,15 @@
    [:event/timestamp string?]
    [:event/actor     string?]
    [:event/type      [:= :auth/signed-out]]])
+
+(def AuthPinSetEvent
+  [:map
+   [:event/id        string?]
+   [:event/timestamp string?]
+   ;; the actor sets their own PIN — an admin changing someone's PIN emits :user/updated
+   [:event/actor     string?]
+   [:event/type      [:= :auth/pin-set]]
+   [:user/pin-hash   string?]])
 
 (def CartCheckedOutEvent
   [:map
@@ -317,6 +327,7 @@
    [:cart/checked-out          CartCheckedOutEvent]
    [:auth/sign-in-attempted    AuthSignInAttemptedEvent]
    [:auth/signed-out           AuthSignedOutEvent]
+   [:auth/pin-set              AuthPinSetEvent]
    [:balance/top-up-requested  TopUpRequestedEvent]
    [:balance/top-up-confirmed  TopUpConfirmedEvent]
    [:balance/top-up-cancelled  TopUpCancelledEvent]

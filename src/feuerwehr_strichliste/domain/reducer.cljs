@@ -35,13 +35,18 @@
 (defmethod reduce-event :user/created
   [snapshot {:keys [event/id user/name user/role user/pin-hash]}]
   (assoc-in snapshot [:users id]
-            {:user/id       id
-             :user/name     name
-             :user/role     role
-             :user/pin-hash pin-hash
-             :user/status   :active
-             :user/balance  0
-             :user/history  []}))
+            (cond-> {:user/id      id
+                     :user/name    name
+                     :user/role    role
+                     :user/status  :active
+                     :user/balance 0
+                     :user/history []}
+              ;; a user created without a PIN is pinless: the key is absent, never nil
+              pin-hash (assoc :user/pin-hash pin-hash))))
+
+(defmethod reduce-event :auth/pin-set
+  [snapshot {:keys [event/actor user/pin-hash]}]
+  (assoc-in snapshot [:users actor :user/pin-hash] pin-hash))
 
 (defmethod reduce-event :item/edited
   [snapshot {:keys [item/id item/type item/name item/price item/has-image?]}]

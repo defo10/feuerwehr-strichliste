@@ -13,17 +13,17 @@
 
 (defn user-card [user]
   [:div.user-list-item
-   {:on-click #(re-frame/dispatch [::auth-events/open-pin-modal user])}
+   {:on-click #(re-frame/dispatch [::auth-events/select-user user])}
    (:user/name user)])
 
 ;;
 ;; Shared form
 ;;
 
-(defn- valid-pin? [pin mode]
-  (if (= mode :edit)
-    (or (str/blank? pin) (re-matches #"\d{4}" pin))
-    (re-matches #"\d{4}" pin)))
+(defn- valid-pin? [pin _mode]
+  ;; blank is legal in both modes: on create it means the user picks their own PIN on first
+  ;; sign-in, on edit it means "leave the existing PIN alone"
+  (or (str/blank? pin) (re-matches #"\d{4}" pin)))
 
 (defn- valid? [{:keys [name pin]} mode]
   (and (not (str/blank? name))
@@ -62,8 +62,9 @@
                 ^{:key k} [:option {:value (name k)} label])]]])
 
          [:div.form-field
-          [:label (if (= mode :create) "PIN (4 Ziffern)"
-                      [:<> "Neuer PIN" [:span.optional-hint " (4 Ziffern, leer lassen = unverändert)"]])]
+          [:label (if (= mode :create)
+                    [:<> "PIN" [:span.optional-hint " (4 Ziffern, leer lassen = beim ersten Anmelden setzen)"]]
+                    [:<> "Neuer PIN" [:span.optional-hint " (4 Ziffern, leer lassen = unverändert)"]])]
           [:input.input {:type        "password"
                          :input-mode  "numeric"
                          :placeholder "••••"

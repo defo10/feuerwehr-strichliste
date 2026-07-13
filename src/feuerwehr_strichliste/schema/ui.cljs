@@ -11,6 +11,10 @@
           [:digits  string?]
           [:error   [:maybe string?]]
           [:success boolean?]]]
+   ;; first-login PIN setup — the subject is always :current-user-id, and a first PIN
+   ;; cannot be wrong, so there is neither a user-id nor an error here
+   [:pin-setup [:map
+                [:digits string?]]]
    ;; user
    [:search-query    string?]
    [:editing-user-id [:maybe string?]]

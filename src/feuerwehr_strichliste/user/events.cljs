@@ -37,13 +37,16 @@
                       (reducer/apply-event
                        (:snapshot db)
                        (fn [id]
-                         {:event/type      :user/created
-                          :event/id        id
-                          :event/timestamp (.toISOString (js/Date.))
-                          :event/actor     actor-id
-                          :user/name       name
-                          :user/role       role
-                          :user/pin-hash   (.hashSync bcrypt pin 10)}))]
+                         (cond-> {:event/type      :user/created
+                                  :event/id        id
+                                  :event/timestamp (.toISOString (js/Date.))
+                                  :event/actor     actor-id
+                                  :user/name       name
+                                  :user/role       role}
+                           ;; no PIN given: the user is created pinless and chooses one
+                           ;; themselves the first time they sign in
+                           (not (str/blank? pin))
+                           (assoc :user/pin-hash (.hashSync bcrypt pin 10)))))]
                   {:db       (assoc db :snapshot snapshot)
                    :persist! {:events [event] :snapshot snapshot}})
                 {:db (assoc-in db [:ui :error] {:type :errors/not-allowed :message "Not allowed"})}))))

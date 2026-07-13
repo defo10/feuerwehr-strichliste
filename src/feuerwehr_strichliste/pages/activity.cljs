@@ -20,7 +20,8 @@
    [:user/created             "Nutzer erstellt"]
    [:user/updated             "Nutzer aktualisiert"]
    [:auth/sign-in-attempted   "Anmeldeversuch"]
-   [:auth/signed-out          "Abgemeldet"]])
+   [:auth/signed-out          "Abgemeldet"]
+   [:auth/pin-set             "PIN eingerichtet"]])
 
 (def ^:private event-type-labels (into {} event-type-options))
 
