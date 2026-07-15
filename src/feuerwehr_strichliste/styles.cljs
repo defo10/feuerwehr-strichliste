@@ -60,6 +60,17 @@
     ["&:hover:not([disabled])" {:background-color "#a82030" :border-color "#a82030" :color "var(--color-on-primary)"}]
     ["&:focus:not([disabled])" {:background-color "#a82030" :border-color "#a82030" :color "var(--color-on-primary)"}]]
 
+   ;; Bulma resets each color variant's background to its own default when disabled (e.g. is-primary
+   ;; → teal-green), which clashes with our red primary. Force a neutral grey for every disabled
+   ;; button — !important is the only way to beat Bulma's per-variant [disabled] rules in one line.
+   [:.button:disabled
+    {:background-color "#e5e7eb !important"
+     :border-color     "#e5e7eb !important"
+     :color            "#7c828c !important"
+     :opacity          "1 !important"
+     :box-shadow       "none"
+     :cursor           "not-allowed"}]
+
    [:.has-text-primary {:color "var(--color-primary)"}]
 
    [:.page
