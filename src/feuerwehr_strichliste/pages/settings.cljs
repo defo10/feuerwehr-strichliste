@@ -52,9 +52,9 @@
          [:p.has-text-grey
           "Nicht verbunden. Ereignisse werden nur auf diesem Gerät gespeichert."]
          [:div {:style {:max-width "28rem" :margin "1rem 0"}}
-          [field :email "E-Mail" "email"]
-          [field :password "Passwort" "password"]
-          [field :device-name "Gerätename" "text"]]
+          (field :email "E-Mail" "email")
+          (field :password "Passwort" "password")
+          (field :device-name "Gerätename" "text")]
          (when message
            [:p.import-status.import-status--error message])
          [:button.button.is-primary
