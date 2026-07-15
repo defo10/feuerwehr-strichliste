@@ -158,9 +158,14 @@
     [:&:hover {:color "var(--color-on-surface)"}]]
 
    [:.drawer-body
-    {:flex       1
-     :min-height 0
-     :overflow-y "auto"}]
+    {:flex                1
+     :min-height          0
+     :overflow-y          "auto"
+     :overscroll-behavior "contain"}]
+
+   ;; while a drawer is open the page behind it must not scroll — one active
+   ;; scroll context at a time (see drawer component's body-lock)
+   [:body.scroll-locked {:overflow "hidden"}]
 
    [:.drawer-form
     {:display        "flex"

@@ -197,7 +197,9 @@
                                    {:item-id    id
                                     :quantity   (get qs id)
                                     :unit-price price})))
-                         vec)]
+                         vec)
+            total   (reduce (fn [s {:keys [quantity unit-price]}] (+ s (* quantity unit-price)))
+                            0 entries)]
         [:form.drawer-form {:on-submit #(.preventDefault %)}
          [:p.is-size-7.has-text-grey {:style {:margin-bottom "0.75rem"}}
           (str "Einkauf für " (:user/name user))]
@@ -220,6 +222,10 @@
               {:type     "button"
                :on-click #(swap! qtys update id (fn [q] (inc (or q 0))))}
               "+"]]])
+         [:div {:style {:display "flex" :justify-content "space-between" :align-items "center"
+                        :padding-top "0.5rem" :font-weight 700}}
+          [:span "Summe"]
+          [:span (format-price total)]]
          [:div.form-actions
           [:button.button.is-primary.is-fullwidth
            {:type     "submit"
