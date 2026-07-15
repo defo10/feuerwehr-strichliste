@@ -44,3 +44,8 @@
 (re-frame/reg-sub
  ::top-up-editing?
  (fn [db _] (get-in db [:ui :top-up-editing?])))
+
+;; admin-configured payment instructions shown to members on top-up (free text, may be nil/empty)
+(re-frame/reg-sub
+ ::payment-instructions
+ (fn [db _] (get-in db [:snapshot :payment-instructions])))

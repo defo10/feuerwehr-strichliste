@@ -9,21 +9,25 @@
    [feuerwehr-strichliste.util :as util]
    [feuerwehr-strichliste.item.views :refer [format-price]]))
 
-(def ^:private event-type-options
+(def event-type-options
   [[:cart/checked-out         "Einkauf"]
+   [:transaction/voided       "Einkauf storniert"]
    [:balance/top-up-requested "Einzahlung beantragt"]
    [:balance/top-up-confirmed "Einzahlung bestätigt"]
    [:balance/top-up-cancelled "Einzahlung storniert"]
    [:item/stock-corrected     "Inventur"]
    [:item/created             "Artikel erstellt"]
    [:item/edited              "Artikel bearbeitet"]
+   [:item/deactivated         "Artikel gelöscht"]
+   [:item/reactivated         "Artikel reaktiviert"]
    [:user/created             "Nutzer erstellt"]
    [:user/updated             "Nutzer aktualisiert"]
    [:auth/sign-in-attempted   "Anmeldeversuch"]
    [:auth/signed-out          "Abgemeldet"]
    [:auth/pin-set             "PIN eingerichtet"]
    [:sync/configured          "Sicherung eingerichtet"]
-   [:sync/disconnected        "Sicherung getrennt"]])
+   [:sync/disconnected        "Sicherung getrennt"]
+   [:payment/updated          "Zahlungsdaten geändert"]])
 
 (def ^:private event-type-labels (into {} event-type-options))
 

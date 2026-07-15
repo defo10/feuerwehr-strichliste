@@ -38,6 +38,25 @@
                 (assoc-in [:ui :import] nil)
                 (assoc-in [:ui :import-result] nil))))
 
+(re-frame/reg-event-fx
+ ::set-payment
+ (fn-traced [{:keys [db]} [_ {:keys [instructions]}]]
+            (let [actor-id   (get-in db [:ui :current-user-id])
+                  actor-role (get-in db [:snapshot :users actor-id :user/role])]
+              (if (permissions/can? actor-role :manage-users)
+                (let [{:keys [snapshot event]}
+                      (reducer/apply-event
+                       (:snapshot db)
+                       (fn [id]
+                         {:event/type           :payment/updated
+                          :event/id             id
+                          :event/timestamp      (.toISOString (js/Date.))
+                          :event/actor          actor-id
+                          :payment/instructions (or instructions "")}))]
+                  {:db       (assoc db :snapshot snapshot)
+                   :persist! {:events [event] :snapshot snapshot}})
+                {:db (assoc-in db [:ui :error] {:type :errors/not-allowed :message "Not allowed"})}))))
+
 (defn- import-row
   "Appends the events for one CSV row: the user, plus — when they carry an opening balance — the
   confirmed top-up pair that puts it there. Threads the snapshot so each event sees the last."

@@ -17,7 +17,7 @@
    [feuerwehr-strichliste.components.modal :refer [modal]]
    [feuerwehr-strichliste.item.views :refer [new-item-form edit-item-form item-card format-price]]
    [feuerwehr-strichliste.user.views :refer [edit-user-form]]
-   [feuerwehr-strichliste.top-up.views :refer [top-up-form]]))
+   [feuerwehr-strichliste.top-up.views :refer [top-up-form payment-instructions]]))
 
 (defn- format-balance [cents]
   (if (neg? cents)
@@ -30,9 +30,11 @@
 (defn- session-pane [_balance _cart-entries _pending-top-up _top-up-editing? _user]
   (let [show-ref-dialog?  (r/atom false)
         ref-input         (r/atom "")
-        show-disclaimer?  (r/atom false)]
+        show-disclaimer?  (r/atom false)
+        payment           (re-frame/subscribe [::top-up-subs/payment-instructions])]
     (fn [balance cart-entries pending-top-up top-up-editing? user]
-      (let [cart-sum  (reduce (fn [s {:keys [item quantity]}] (+ s (* quantity (:item/price item)))) 0 cart-entries)
+      (let [pay-info  @payment
+            cart-sum  (reduce (fn [s {:keys [item quantity]}] (+ s (* quantity (:item/price item)))) 0 cart-entries)
             tu-sum    (or (:amount pending-top-up) 0)
             projected (- (+ balance tu-sum) cart-sum)
             guest?    (= :guest (:user/role user))
@@ -50,11 +52,7 @@
                             :initial-amount (:amount pending-top-up)
                             :on-close       #(re-frame/dispatch [::top-up-events/close-top-up-form])
                             :on-staged      #(reset! show-disclaimer? true)}]
-              [:p.top-up-info
-               "Bitte den Betrag zeitnah auf folgendes Konto überweisen:" [:br]
-               "DExxx xxxx xxxx xxxx xxxx" [:br]
-               "oder per paypal an:" [:br]
-               "sandro@test.com"]]
+              [payment-instructions pay-info "top-up-info"]]
              [:button.button.is-light.is-fullwidth
               {:on-click #(re-frame/dispatch [::top-up-events/open-top-up-form])}
               [:span.icon.is-small [:i.fas.fa-coins]]
@@ -104,11 +102,7 @@
               "Fertig"]]])
          (when @show-disclaimer?
            [modal {:on-close #(reset! show-disclaimer? false)}
-            [:p.confirm-message
-             "Bitte den Betrag zeitnah auf folgendes Konto überweisen:" [:br]
-             "DExxx xxxx xxxx xxxx xxxx" [:br]
-             "oder per paypal an:" [:br]
-             "sandro@test.com"]
+            [payment-instructions pay-info "confirm-message"]
             [:div.confirm-actions
              [:button.button.is-primary
               {:on-click #(reset! show-disclaimer? false)}

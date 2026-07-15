@@ -184,6 +184,10 @@
   [snapshot _event]
   snapshot)
 
+(defmethod reduce-event :payment/updated
+  [snapshot {:keys [payment/instructions]}]
+  (assoc snapshot :payment-instructions instructions))
+
 (defn- validateAndExplain [return-map]
   (let [event (:event return-map)]
     (if (m/validate schema/DomainEvent event)

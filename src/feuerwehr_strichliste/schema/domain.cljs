@@ -217,6 +217,17 @@
    [:event/actor     string?]
    [:event/type      [:= :sync/disconnected]]])
 
+;; Free-text payment instructions shown to members when they top up (IBAN, PayPal, whatever the
+;; Feuerwehr uses — newlines preserved). Unlike sync config this is the Feuerwehr's business, not
+;; device plumbing, so it lives in the snapshot and is replayed/backed up. May be empty (cleared).
+(def PaymentUpdatedEvent
+  [:map
+   [:event/id            string?]
+   [:event/timestamp     string?]
+   [:event/actor         string?]
+   [:event/type          [:= :payment/updated]]
+   [:payment/instructions string?]])
+
 (def CartCheckedOutEvent
   [:map
    [:event/id         string?]
@@ -328,8 +339,9 @@
 (def Snapshot
   [:and
    [:map
-    [:users    [:map-of string? User]]
-    [:items    [:map-of string? Item]]]
+    [:users                [:map-of string? User]]
+    [:items                [:map-of string? Item]]
+    [:payment-instructions {:optional true} string?]]
    [:fn {:error/message "each user must be stored under its own :user/id"}
     (fn [{:keys [users]}] (keyed-by-id? :user/id users))]
    [:fn {:error/message "each item must be stored under its own :item/id"}
@@ -353,7 +365,8 @@
    [:balance/top-up-cancelled  TopUpCancelledEvent]
    [:transaction/voided        TransactionVoidedEvent]
    [:sync/configured           SyncConfiguredEvent]
-   [:sync/disconnected         SyncDisconnectedEvent]])
+   [:sync/disconnected         SyncDisconnectedEvent]
+   [:payment/updated           PaymentUpdatedEvent]])
 
 (comment
   (generate-users 1))

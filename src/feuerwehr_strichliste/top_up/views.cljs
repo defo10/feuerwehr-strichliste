@@ -3,6 +3,13 @@
             [re-frame.core :as re-frame]
             [feuerwehr-strichliste.top-up.events :as events]))
 
+(defn payment-instructions
+  "Renders the admin-configured payment instructions (free text, newlines preserved). `class` is the
+  wrapping paragraph's class so the same content fits both the inline hint and the disclaimer modal."
+  [text class]
+  [:p {:class class :style {:white-space "pre-line"}}
+   (if (seq text) text "Keine Zahlungsinformationen hinterlegt.")])
+
 (defn- format-cents [cents]
   (str (quot cents 100) "," (let [r (mod cents 100)] (if (< r 10) (str "0" r) r))))
 

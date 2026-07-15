@@ -6,6 +6,7 @@
    [feuerwehr-strichliste.settings.events :as settings-events]
    [feuerwehr-strichliste.settings.subs :as settings-subs]
    [feuerwehr-strichliste.sync.subs :as sync-subs]
+   [feuerwehr-strichliste.top-up.subs :as top-up-subs]
    [feuerwehr-strichliste.util :as util]
    [feuerwehr-strichliste.item.views :refer [format-price]]))
 
@@ -89,6 +90,23 @@
                    (re-frame/dispatch [:sync/disconnect]))}
      "Verbindung trennen"]]])
 
+(defn- payment-card [instructions]
+  (let [text (r/atom (or instructions ""))]
+    (fn [_instructions]
+      [:div {:style {:margin-top "2.5rem"}}
+       [:h2.page-title "Zahlungsdaten"]
+       [:p.has-text-grey
+        "Wird Mitgliedern beim Aufladen angezeigt (z.B. IBAN, PayPal). Zeilenumbrüche bleiben erhalten."]
+       [:div {:style {:max-width "28rem" :margin "1rem 0"}}
+        [:textarea.textarea
+         {:rows        5
+          :value       @text
+          :placeholder "Bitte den Betrag überweisen auf:\nDE.. .... .... ....\noder per PayPal an: kasse@example.com"
+          :on-change   #(reset! text (.. % -target -value))}]]
+       [:button.button.is-primary
+        {:on-click #(re-frame/dispatch [::settings-events/set-payment {:instructions @text}])}
+        "Speichern"]])))
+
 (defn- backup-card [sync]
   [:div {:style {:margin-top "2.5rem"}}
    [:h2.page-title "Sicherung"]
@@ -100,7 +118,8 @@
   (let [sync          (re-frame/subscribe [::sync-subs/sync])
         import-state  (re-frame/subscribe [::settings-subs/import-state])
         summary       (re-frame/subscribe [::settings-subs/import-summary])
-        import-result (re-frame/subscribe [::settings-subs/import-result])]
+        import-result (re-frame/subscribe [::settings-subs/import-result])
+        payment       (re-frame/subscribe [::top-up-subs/payment-instructions])]
     (fn []
       (let [{:keys [filename rows errors]} @import-state
             {:keys [total]
@@ -151,5 +170,8 @@
                {:style    {:margin-left "0.5rem"}
                 :on-click #(re-frame/dispatch [::settings-events/clear-import])}
                "Abbrechen"]]])
+
+          ;; re-key so the textarea reseeds once the persisted value loads (or changes elsewhere)
+          ^{:key @payment} [payment-card @payment]
 
           [backup-card @sync]]]))))
