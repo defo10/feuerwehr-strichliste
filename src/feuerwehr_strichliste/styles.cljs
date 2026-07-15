@@ -331,6 +331,15 @@
     [:&--error   {:color "var(--color-primary)"}]
     [:&--success {:color "green"}]]
 
+   [:.sync-banner
+    {:display          "flex"
+     :align-items      "center"
+     :gap              "0.75rem"
+     :padding          "0.75rem 1.5rem"
+     :background       "var(--color-primary)"
+     :color            "white"
+     :font-weight      600}]
+
    [:.pin-modal-subtitle
     {:font-size (rem 1.25)
      :color     "var(--color-on-surface-muted)"

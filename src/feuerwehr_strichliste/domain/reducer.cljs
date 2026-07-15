@@ -173,6 +173,17 @@
   [snapshot _event]
   snapshot)
 
+;; audit facts, not state transitions: backup wiring is device plumbing, and the snapshot is the
+;; Feuerwehr's business. Replaying one tablet's log onto another must not drag its backup config
+;; along with it.
+(defmethod reduce-event :sync/configured
+  [snapshot _event]
+  snapshot)
+
+(defmethod reduce-event :sync/disconnected
+  [snapshot _event]
+  snapshot)
+
 (defn- validateAndExplain [return-map]
   (let [event (:event return-map)]
     (if (m/validate schema/DomainEvent event)

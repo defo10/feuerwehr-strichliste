@@ -2,7 +2,11 @@
 
 (def ^:private capabilities
   {:kitchen #{:restock :manage-items}
-   :admin   #{:manage-users :view-all-profiles :void-transaction :manage-items :confirm-top-ups}})
+   ;; :configure-sync is deliberately its own capability rather than folded into :manage-users —
+   ;; "may add members" and "may point the Kasse's backup at a server I control" are not the
+   ;; same claim, and :kitchen should hold neither.
+   :admin   #{:manage-users :view-all-profiles :void-transaction :manage-items :confirm-top-ups
+              :configure-sync}})
 
 (defn- restricted? [capability]
   (some #(contains? % capability) (vals capabilities)))

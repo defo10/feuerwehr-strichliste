@@ -197,6 +197,26 @@
    [:event/type      [:= :auth/pin-set]]
    [:user/pin-hash   string?]])
 
+;; Wiring the tablet to a backup server is an admin action, and this app logs admin actions.
+;; No secrets in the payload: not the password, and not the anon key (which is public anyway,
+;; but has no business in the ledger). The URL is recorded because "who pointed the Kasse at
+;; which server" is the audit question worth being able to answer.
+(def SyncConfiguredEvent
+  [:map
+   [:event/id         string?]
+   [:event/timestamp  string?]
+   [:event/actor      string?]
+   [:event/type       [:= :sync/configured]]
+   [:sync/url         string?]
+   [:sync/device-name string?]])
+
+(def SyncDisconnectedEvent
+  [:map
+   [:event/id        string?]
+   [:event/timestamp string?]
+   [:event/actor     string?]
+   [:event/type      [:= :sync/disconnected]]])
+
 (def CartCheckedOutEvent
   [:map
    [:event/id         string?]
@@ -331,7 +351,9 @@
    [:balance/top-up-requested  TopUpRequestedEvent]
    [:balance/top-up-confirmed  TopUpConfirmedEvent]
    [:balance/top-up-cancelled  TopUpCancelledEvent]
-   [:transaction/voided        TransactionVoidedEvent]])
+   [:transaction/voided        TransactionVoidedEvent]
+   [:sync/configured           SyncConfiguredEvent]
+   [:sync/disconnected         SyncDisconnectedEvent]])
 
 (comment
   (generate-users 1))

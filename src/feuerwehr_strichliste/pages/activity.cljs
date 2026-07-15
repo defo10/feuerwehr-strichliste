@@ -21,7 +21,9 @@
    [:user/updated             "Nutzer aktualisiert"]
    [:auth/sign-in-attempted   "Anmeldeversuch"]
    [:auth/signed-out          "Abgemeldet"]
-   [:auth/pin-set             "PIN eingerichtet"]])
+   [:auth/pin-set             "PIN eingerichtet"]
+   [:sync/configured          "Sicherung eingerichtet"]
+   [:sync/disconnected        "Sicherung getrennt"]])
 
 (def ^:private event-type-labels (into {} event-type-options))
 
@@ -82,6 +84,9 @@
     [:td.is-size-7.has-text-grey
      (str (get-in items-map [(:item/id event) :item/name] "?") " ")
      [:span.has-text-weight-semibold (str (:item/stock-before event) " → " (:item/stock event))]]
+
+    :sync/configured
+    [:td.is-size-7.has-text-grey (str (:sync/device-name event) " → " (:sync/url event))]
 
     :item/created  [:td.is-size-7.has-text-grey (:item/name event)]
     :item/edited   [:td.is-size-7.has-text-grey (:item/name event)]

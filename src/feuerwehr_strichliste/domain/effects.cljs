@@ -13,6 +13,9 @@
        (doseq [event events]
          (<! (k/append @storage/store :event-log event)))
        (<! (k/assoc-in @storage/store [:snapshot] snapshot))
+       ;; the log grew, so the replica is behind. Scheduled, not performed: sync is downstream of
+       ;; persistence and must never be able to fail a domain command.
+       (re-frame/dispatch [:sync/schedule-flush])
        (catch :default e
          (re-frame/dispatch [:error :errors/persist-failed (.-message e)])
          (when config/debug?

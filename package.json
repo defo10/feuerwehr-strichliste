@@ -8,6 +8,7 @@
 		"ci": "npx shadow-cljs compile karma-test && npx karma start --single-run --reporters junit,dots"
 	},
 	"dependencies": {
+		"@supabase/supabase-js": "^2.110.3",
 		"bcryptjs": "^3.0.3",
 		"react": "17.0.2",
 		"react-dom": "17.0.2",

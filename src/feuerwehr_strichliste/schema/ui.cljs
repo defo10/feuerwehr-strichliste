@@ -38,6 +38,22 @@
              [:rows   [:sequential [:map [:name string?] [:amount int?]]]]
              [:errors [:sequential [:map [:line pos-int?] [:message string?]]]]]]]
    [:import-result {:optional true} [:maybe [:map [:count nat-int?]]]]
+   ;; sync — backup connection and replication state. Device plumbing, never domain state, so it
+   ;; lives here and not in the snapshot: replaying one tablet's log onto another must not drag
+   ;; its backup config along.
+   [:sync [:map
+           [:connected?      boolean?]
+           [:url             [:maybe string?]]
+           [:email           [:maybe string?]]
+           [:device-name     [:maybe string?]]
+           [:state           [:enum :idle :syncing :error :blocked]]
+           [:last-success    [:maybe string?]]
+           [:backlog         nat-int?]
+           [:oldest-unsynced [:maybe string?]]
+           [:measured-at     [:maybe string?]]
+           [:message         [:maybe string?]]
+           [:connecting?     boolean?]
+           [:attempt         nat-int?]]]
    ;; rfid (lazily set, not in default-ui)
    [:pending-rfid {:optional true} [:maybe string?]]
    [:rfid-toast   {:optional true} [:maybe [:map [:message string?] [:type keyword?]]]]])

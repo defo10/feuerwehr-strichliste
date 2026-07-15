@@ -12,6 +12,7 @@
    [feuerwehr-strichliste.user.events :as user-events]
    [feuerwehr-strichliste.top-up.subs :as top-up-subs]
    [feuerwehr-strichliste.top-up.events :as top-up-events]
+   [feuerwehr-strichliste.sync.subs :as sync-subs]
    [feuerwehr-strichliste.components.drawer :refer [drawer]]
    [feuerwehr-strichliste.components.modal :refer [modal]]
    [feuerwehr-strichliste.item.views :refer [new-item-form edit-item-form item-card format-price]]
@@ -113,8 +114,24 @@
               {:on-click #(reset! show-disclaimer? false)}
               "Verstanden"]]])]))))
 
+(defn- staleness-banner
+  "Members never see this: they cannot fix a backup, so it would be noise to almost everyone who
+  saw it. An admin signs in most Dienstabende, which is soon enough."
+  [{:keys [blocked? backlog days]}]
+  [:div.sync-banner
+   [:span.icon [:i.fas.fa-triangle-exclamation]]
+   [:span
+    (if blocked?
+      "Sicherung angehalten — der Server hat ein Ereignis abgelehnt."
+      (str "Sicherung seit " days " Tagen nicht möglich."))
+    (str " " backlog " Ereignisse ausstehend.")]
+   [:button.button.is-small
+    {:on-click #(re-frame/dispatch [::events/navigate :settings])}
+    "Einstellungen"]])
+
 (defn overview-page []
-  (let [current-user    (re-frame/subscribe [::app-subs/current-user])
+  (let [staleness       (re-frame/subscribe [::sync-subs/staleness])
+        current-user    (re-frame/subscribe [::app-subs/current-user])
         balance         (re-frame/subscribe [::app-subs/current-user-balance])
         active-tab      (re-frame/subscribe [::item-subs/active-tab])
         items-by-type         (re-frame/subscribe [::item-subs/items-by-type])
@@ -132,9 +149,12 @@
             bal         @balance
             tab         @active-tab
             admin?      (= :admin (:user/role user))
+            stale       @staleness
             rfid-string @pending-rfid]
         [:div.overview-layout
          [:div.main-content
+          (when (and admin? stale)
+            [staleness-banner stale])
           [:nav.top-nav
            [:div.top-nav-left
             [:div.top-nav-identity

@@ -1,9 +1,12 @@
 (ns feuerwehr-strichliste.pages.settings
   (:require
+   [reagent.core :as r]
    [re-frame.core :as re-frame]
    [feuerwehr-strichliste.events :as events]
    [feuerwehr-strichliste.settings.events :as settings-events]
    [feuerwehr-strichliste.settings.subs :as settings-subs]
+   [feuerwehr-strichliste.sync.subs :as sync-subs]
+   [feuerwehr-strichliste.util :as util]
    [feuerwehr-strichliste.item.views :refer [format-price]]))
 
 (defn- error-list [filename errors]
@@ -27,8 +30,75 @@
        [:td name]
        [:td.has-text-right (format-price amount)]])]])
 
+(def ^:private state-labels
+  {:idle    "Verbunden"
+   :syncing "Sichert…"
+   :error   "Verbindungsfehler — nächster Versuch läuft"
+   :blocked "Sicherung angehalten"})
+
+(defn- connect-form []
+  (let [form (r/atom {:email "" :password "" :device-name ""})]
+    (fn [{:keys [connecting? message]}]
+      (let [{:keys [email password device-name]} @form
+            complete? (every? seq [email password device-name])
+            field     (fn [k label type]
+                        [:div.field
+                         [:label.label.is-small label]
+                         [:input.input
+                          {:type      type
+                           :value     (get @form k)
+                           :on-change #(swap! form assoc k (.. % -target -value))}]])]
+        [:div
+         [:p.has-text-grey
+          "Nicht verbunden. Ereignisse werden nur auf diesem Gerät gespeichert."]
+         [:div {:style {:max-width "28rem" :margin "1rem 0"}}
+          [field :email "E-Mail" "email"]
+          [field :password "Passwort" "password"]
+          [field :device-name "Gerätename" "text"]]
+         (when message
+           [:p.import-status.import-status--error message])
+         [:button.button.is-primary
+          {:disabled (or connecting? (not complete?))
+           :on-click #(re-frame/dispatch [:sync/connect @form])}
+          (if connecting? "Verbinde…" "Verbinden")]]))))
+
+(defn- connection-status [{:keys [state device-name email last-success backlog message]}]
+  [:div
+   [:p {:style {:margin-bottom "0.75rem"}}
+    [:span.has-text-weight-semibold (state-labels state)]
+    (str " · " device-name " · " email)]
+   [:table.table.is-fullwidth
+    [:tbody
+     [:tr
+      [:td.has-text-grey {:style {:width "12rem"}} "Letzte Sicherung"]
+      [:td (if last-success (util/format-date last-success) "—")]]
+     [:tr
+      [:td.has-text-grey "Ausstehend"]
+      [:td (str backlog " Ereignisse")]]]]
+   (when (and message (#{:error :blocked} state))
+     [:p.import-status.import-status--error message])
+   [:div.form-actions
+    [:button.button.is-primary
+     {:disabled (= state :syncing)
+      :on-click #(re-frame/dispatch [:sync/flush])}
+     "Jetzt sichern"]
+    [:button.button.is-light
+     {:style    {:margin-left "0.5rem"}
+      :on-click #(when (js/confirm
+                        "Verbindung trennen? Ereignisse werden dann nicht mehr gesichert.")
+                   (re-frame/dispatch [:sync/disconnect]))}
+     "Verbindung trennen"]]])
+
+(defn- backup-card [sync]
+  [:div {:style {:margin-top "2.5rem"}}
+   [:h2.page-title "Sicherung"]
+   (if (:connected? sync)
+     [connection-status sync]
+     [connect-form sync])])
+
 (defn settings-page []
-  (let [import-state  (re-frame/subscribe [::settings-subs/import-state])
+  (let [sync          (re-frame/subscribe [::sync-subs/sync])
+        import-state  (re-frame/subscribe [::settings-subs/import-state])
         summary       (re-frame/subscribe [::settings-subs/import-summary])
         import-result (re-frame/subscribe [::settings-subs/import-result])]
     (fn []
@@ -80,4 +150,6 @@
               [:button.button.is-light
                {:style    {:margin-left "0.5rem"}
                 :on-click #(re-frame/dispatch [::settings-events/clear-import])}
-               "Abbrechen"]]])]]))))
+               "Abbrechen"]]])
+
+          [backup-card @sync]]]))))

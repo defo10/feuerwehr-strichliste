@@ -1,7 +1,5 @@
 {:nrepl {:port 8777}
 
- 
-
  :source-paths ["src" "test"]
 
  :dependencies
@@ -35,12 +33,18 @@
    :dev
    {:compiler-options
     {:closure-defines
-     { re-frame.trace.trace-enabled? true
+     {re-frame.trace.trace-enabled? true
       day8.re-frame.tracing.trace-enabled? true}}}
    :release
    {:build-options
     {:ns-aliases
-     {day8.re-frame.tracing day8.re-frame.tracing-stubs}}}}
+     {day8.re-frame.tracing day8.re-frame.tracing-stubs}}
+    ;; the hosted project's public coordinates — replace both before `npm run release`.
+    ;; From the Supabase dashboard: Settings → API → Project URL and the anon/public key.
+    :compiler-options
+    {:closure-defines
+     {feuerwehr-strichliste.config/supabase-url      "https://gmrrhxqzilighadqktqi.supabase.co"
+      feuerwehr-strichliste.config/supabase-anon-key "sb_publishable_TEVOuUa4VA1Fe2oVO_Q-zQ_SV3nwTqC"}}}}
   :browser-test
   {:target    :browser-test
    :ns-regexp "-test$"

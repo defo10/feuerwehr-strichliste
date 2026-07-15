@@ -23,6 +23,8 @@
    [feuerwehr-strichliste.pages.settings :refer [settings-page]]
    [feuerwehr-strichliste.settings.events]
    [feuerwehr-strichliste.settings.subs]
+   [feuerwehr-strichliste.sync.events :as sync-events]
+   [feuerwehr-strichliste.sync.subs]
    [feuerwehr-strichliste.top-up.events]
    [feuerwehr-strichliste.top-up.subs]
    [feuerwehr-strichliste.auth.rfid-listener :as rfid-listener]))
@@ -95,4 +97,7 @@
                                [::events/initialize-empty-db]))
      (re-frame/dispatch [::events/navigate :home])
      (re-frame/dispatch [::item-events/load-images])
+     ;; after storage is ready — sync reads its config out of konserve
+     (re-frame/dispatch [:sync/init])
+     (sync-events/mount!)
      (mount-root))))
