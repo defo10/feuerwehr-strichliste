@@ -91,21 +91,31 @@
      "Verbindung trennen"]]])
 
 (defn- payment-card [instructions]
-  (let [text (r/atom (or instructions ""))]
-    (fn [_instructions]
-      [:div {:style {:margin-top "2.5rem"}}
-       [:h2.page-title "Zahlungsdaten"]
-       [:p.has-text-grey
-        "Wird Mitgliedern beim Aufladen angezeigt (z.B. IBAN, PayPal). Zeilenumbrüche bleiben erhalten."]
-       [:div {:style {:max-width "28rem" :margin "1rem 0"}}
-        [:textarea.textarea
-         {:rows        5
-          :value       @text
-          :placeholder "Bitte den Betrag überweisen auf:\nDE.. .... .... ....\noder per PayPal an: kasse@example.com"
-          :on-change   #(reset! text (.. % -target -value))}]]
-       [:button.button.is-primary
-        {:on-click #(re-frame/dispatch [::settings-events/set-payment {:instructions @text}])}
-        "Speichern"]])))
+  ;; `text` seeds from the persisted value at mount; `saved?` shows a one-shot confirmation that
+  ;; clears the moment the admin edits again. The parent passes the latest persisted `instructions`
+  ;; on every render, so `changed?` (and thus the save button) tracks it without a remount.
+  (let [text   (r/atom (or instructions ""))
+        saved? (r/atom false)]
+    (fn [instructions]
+      (let [changed? (not= @text (or instructions ""))]
+        [:div {:style {:margin-top "2.5rem"}}
+         [:h2.page-title "Zahlungsdaten"]
+         [:p.has-text-grey
+          "Wird Mitgliedern beim Aufladen angezeigt (z.B. IBAN, PayPal). Zeilenumbrüche bleiben erhalten."]
+         [:div {:style {:max-width "28rem" :margin "1rem 0"}}
+          [:textarea.textarea
+           {:rows        5
+            :value       @text
+            :placeholder "Bitte den Betrag überweisen auf:\nDE.. .... .... ....\noder per PayPal an: kasse@example.com"
+            :on-change   #(do (reset! text (.. % -target -value))
+                              (reset! saved? false))}]]
+         [:button.button.is-primary
+          {:disabled (not changed?)
+           :on-click #(do (re-frame/dispatch [::settings-events/set-payment {:instructions @text}])
+                          (reset! saved? true))}
+          "Speichern"]
+         (when @saved?
+           [:p.import-status.import-status--success {:style {:margin-top "0.5rem"}} "Gespeichert"])]))))
 
 (defn- backup-card [sync]
   [:div {:style {:margin-top "2.5rem"}}
@@ -171,7 +181,6 @@
                 :on-click #(re-frame/dispatch [::settings-events/clear-import])}
                "Abbrechen"]]])
 
-          ;; re-key so the textarea reseeds once the persisted value loads (or changes elsewhere)
-          ^{:key @payment} [payment-card @payment]
+          [payment-card @payment]
 
           [backup-card @sync]]]))))
