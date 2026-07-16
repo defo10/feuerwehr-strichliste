@@ -3,7 +3,11 @@
 
   The dialect is deliberately strict: comma-delimited, a required `name,guthaben` header, and
   an amount that is a plain integer number of cents (1250 = 12,50 €). Nothing is guessed — a
-  file that does not match is reported line by line and imported not at all."
+  file that does not match is reported line by line and imported not at all.
+
+  Fields may be double-quoted per RFC4180, so a name may contain the delimiter (`\"Bauer, Alex\"`).
+  Quoted names are imported verbatim; the quoting is how the file escapes a comma, not part of
+  the name, and no attempt is made to reorder `Lastname, Firstname` into anything else."
   (:require [clojure.string :as str]))
 
 (def ^:private bom "﻿")
@@ -18,15 +22,42 @@
   (when (re-matches #"-?\d+" field)
     (js/parseInt field 10)))
 
+(defn- unquote-field
+  "A raw field → its value. A field wrapped in double quotes yields its contents verbatim, with
+  a doubled quote standing for one literal quote; anything else is taken as-is, trimmed."
+  [raw]
+  (let [field (str/trim raw)]
+    (if (and (<= 2 (count field))
+             (str/starts-with? field "\"")
+             (str/ends-with? field "\""))
+      (-> field (subs 1 (dec (count field))) (str/replace "\"\"" "\""))
+      field)))
+
+(defn- split-fields
+  "line → vector of fields, splitting on commas that are outside double quotes, so a quoted name
+  may itself contain the delimiter. An unterminated quote swallows the rest of the line — it
+  surfaces as the wrong column count rather than as a guess at what was meant."
+  [line]
+  (loop [i 0, start 0, quoted? false, fields []]
+    (if (= i (count line))
+      (conj fields (unquote-field (subs line start)))
+      (let [c (nth line i)]
+        (cond
+          ;; a doubled quote toggles twice, so it nets out to still-inside — which is what it means
+          (= c \") (recur (inc i) start (not quoted?) fields)
+          (and (= c \,) (not quoted?)) (recur (inc i) (inc i) false
+                                              (conj fields (unquote-field (subs line start i))))
+          :else (recur (inc i) start quoted? fields))))))
+
 (defn- header? [line]
   (= ["name" "guthaben"]
-     (mapv #(-> % str/trim str/lower-case) (str/split line #"," -1))))
+     (mapv str/lower-case (split-fields line))))
 
 (defn- parse-line
   "line → {:name s :amount cents} or {:error msg}. `seen` is the set of normalized names already
   taken, by an existing user or by an earlier row of this same file."
   [line seen]
-  (let [fields (mapv str/trim (str/split line #"," -1))]
+  (let [fields (split-fields line)]
     (cond
       (not= 2 (count fields))
       {:error (str "Zeile muss genau zwei Spalten haben, hat " (count fields))}

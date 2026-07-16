@@ -21,6 +21,34 @@
       (is (empty? errors))
       (is (= 1 (count rows))))))
 
+(deftest quoted-fields
+  (testing "a quoted field may contain the delimiter; the name is imported verbatim"
+    (let [{:keys [rows errors]} (parse (str "name,guthaben\n"
+                                            "\"Bauer, Alex\",0\n"
+                                            "\"Klein, Berta\",1250\n"))]
+      (is (empty? errors))
+      (is (= [{:name "Bauer, Alex" :amount 0}
+              {:name "Klein, Berta" :amount 1250}]
+             rows))))
+  (testing "a doubled quote inside a quoted field is one literal quote"
+    (let [{:keys [rows errors]} (parse "name,guthaben\n\"Alex \"\"Ali\"\" Bauer\",0\n")]
+      (is (empty? errors))
+      (is (= [{:name "Alex \"Ali\" Bauer" :amount 0}] rows))))
+  (testing "quoting is optional, and a quoted header is still the header"
+    (let [{:keys [rows errors]} (parse "\"name\",\"guthaben\"\n\"Alex\",1250\nBerta,0\n")]
+      (is (empty? errors))
+      (is (= [{:name "Alex" :amount 1250}
+              {:name "Berta" :amount 0}]
+             rows))))
+  (testing "names in a quoted field are still compared normalized"
+    (let [{:keys [errors]} (parse "name,guthaben\n\"Bauer, Alex\",0\n\"bauer,   alex\",0\n")]
+      (is (= [3] (map :line errors)))
+      (is (re-find #"existiert bereits" (:message (first errors))))))
+  (testing "an unterminated quote is reported, not guessed at"
+    (let [{:keys [rows errors]} (parse "name,guthaben\n\"Bauer, Alex,0\n")]
+      (is (empty? rows))
+      (is (= [2] (map :line errors))))))
+
 (deftest header-required
   (testing "a missing header is a single error and imports nothing"
     (let [{:keys [rows errors]} (parse "Alex,1250\nBerta,0\n")]
