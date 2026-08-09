@@ -95,7 +95,15 @@
     :item/created  [:td.is-size-7.has-text-grey (:item/name event)]
     :item/edited   [:td.is-size-7.has-text-grey (:item/name event)]
     :user/created  [:td.is-size-7.has-text-grey (:user/name event)]
-    :user/updated  [:td.is-size-7.has-text-grey (:user/name event)]
+
+    ;; :user/name-before is present only when this update renamed the user, and is absent from
+    ;; every event written before the field existed — so a plain name is the normal case, not a
+    ;; missing value to apologise for.
+    :user/updated
+    [:td.is-size-7.has-text-grey
+     (if-let [before (:user/name-before event)]
+       [:span.has-text-weight-semibold (str before " → " (:user/name event))]
+       (:user/name event))]
 
     :auth/sign-in-attempted
     [:td

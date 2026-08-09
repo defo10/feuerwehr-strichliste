@@ -196,6 +196,11 @@
      :font-weight 400
      :font-size   (rem 0.8)}]
 
+   ;; a value the form shows but does not let you edit — deliberately not a disabled .input,
+   ;; which reads as "broken field" rather than "not yours to change"
+   [:.form-static
+    {:padding "0.4em 0"}]
+
    [:.optional-input
     {:color "var(--color-on-surface-muted)"}
     ["&::file-selector-button"

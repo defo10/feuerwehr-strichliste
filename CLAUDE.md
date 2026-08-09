@@ -170,6 +170,14 @@ Checking permission:
 
 If it's not in any role's set, anyone can do it. If it is, your role must include it.
 
+**Renaming a user needs `:manage-users`, including renaming yourself.** Everyone may update their
+own record — that is how a member changes their PIN — but the name is how everyone else identifies
+them in the user list, the history and the audit log, so it is not theirs alone to change. The rule
+lives in `::user-update`; the self form (`edit-user-form … :self`) shows the name as read-only text
+and submits no name at all, so the only rename path in the app is the users page. Do not
+"helpfully" restore that input. A rename records `:user/name-before` so the activity log can show
+`alt → neu`; nothing else carries it.
+
 ---
 
 ### User Model

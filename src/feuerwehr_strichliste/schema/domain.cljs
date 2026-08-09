@@ -288,7 +288,12 @@
    [:user/role       [:enum :member :kitchen :admin :guest]]
    [:user/status     [:enum :active :inactive]]
    [:user/pin-hash   {:optional true} string?]
-   [:user/rfid-hash  {:optional true} string?]])
+   [:user/rfid-hash  {:optional true} string?]
+   ;; Audit only — the reducer ignores it. Present exactly when this event renamed the user, so
+   ;; its presence is what marks an update as a rename; every other :user/updated omits it.
+   ;; Optional, and it must stay that way: events written before this field existed are already
+   ;; in the log and in the backup, and they can never gain it.
+   [:user/name-before {:optional true} string?]])
 
 (def TopUpRequestedEvent
   [:map

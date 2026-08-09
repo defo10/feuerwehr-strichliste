@@ -20,14 +20,20 @@
 ;; Shared form
 ;;
 
-(defn- valid-pin? [pin _mode]
-  ;; blank is legal in both modes: on create it means the user picks their own PIN on first
-  ;; sign-in, on edit it means "leave the existing PIN alone"
+(defn- valid-pin? [pin]
+  ;; blank is legal wherever the PIN is not the only field: on create it means the user picks
+  ;; their own PIN on first sign-in, on an admin edit it means "leave the existing PIN alone"
   (or (str/blank? pin) (re-matches #"\d{4}" pin)))
 
-(defn- valid? [{:keys [name pin]} mode]
-  (and (not (str/blank? name))
-       (valid-pin? pin mode)))
+(defn- valid?
+  "In :self the PIN is the only editable field, so a blank one means there is nothing to save.
+  Requiring it keeps the member from submitting an update that changes nothing yet still lands
+  in the event log and, from there, in the backup."
+  [{:keys [name pin]} fields]
+  (if (= fields :self)
+    (some? (re-matches #"\d{4}" (or pin "")))
+    (and (not (str/blank? name))
+         (valid-pin? pin))))
 
 (defn- user-form [{:keys [initial fields mode submit-label on-submit]}]
   (let [form (r/atom (merge {:name "" :role :member :status :active :pin ""}
@@ -36,12 +42,20 @@
       (let [f @form]
         [:form.drawer-form {:on-submit #(.preventDefault %)}
 
-         [:div.form-field
-          [:label "Name"]
-          [:input.input {:type        "text"
-                         :placeholder "z.B. Alex Bauer"
-                         :value       (:name f)
-                         :on-change   #(swap! form assoc :name (.. % -target -value))}]]
+         ;; Renaming needs :manage-users, so in :self the name is shown and not edited. The
+         ;; hint is there because a field that silently turns into text reads as a bug; it also
+         ;; tells the member who to ask.
+         (if (= fields :self)
+           [:div.form-field
+            [:label "Name"]
+            [:span.form-static (:name f)]
+            [:span.optional-hint "Kann nur von einem Admin geändert werden."]]
+           [:div.form-field
+            [:label "Name"]
+            [:input.input {:type        "text"
+                           :placeholder "z.B. Alex Bauer"
+                           :value       (:name f)
+                           :on-change   #(swap! form assoc :name (.. % -target -value))}]])
 
          (when (= fields :admin)
            [:div.form-field
@@ -62,8 +76,16 @@
                 ^{:key k} [:option {:value (name k)} label])]]])
 
          [:div.form-field
-          [:label (if (= mode :create)
+          [:label (cond
+                    (= mode :create)
                     [:<> "PIN" [:span.optional-hint " (4 Ziffern, leer lassen = beim ersten Anmelden setzen)"]]
+
+                    ;; in :self the PIN is the only editable field, so blank is not "unchanged",
+                    ;; it is "nothing to save" — and the submit button stays disabled
+                    (= fields :self)
+                    [:<> "Neuer PIN" [:span.optional-hint " (4 Ziffern)"]]
+
+                    :else
                     [:<> "Neuer PIN" [:span.optional-hint " (4 Ziffern, leer lassen = unverändert)"]])]
           [:input.input {:type        "password"
                          :input-mode  "numeric"
@@ -78,7 +100,7 @@
          [:div.form-actions
           [:button.button.is-primary.is-fullwidth
            {:type     "submit"
-            :disabled (not (valid? f mode))
+            :disabled (not (valid? f fields))
             :on-click (fn [e]
                         (.preventDefault e)
                         (on-submit f))}
@@ -92,7 +114,13 @@
                               (re-frame/dispatch [::events/user-create {:name name :role role :pin pin}])
                               (on-close))}])
 
-(defn edit-user-form [user fields on-close]
+(defn edit-user-form
+  "`fields` is :admin (name, role and status editable) or :self (PIN only).
+
+  In :self only the PIN is sent. The name, role and status are displayed but never submitted, so
+  the handler keeps the stored values — and a form left open while an admin edits the same user
+  cannot write stale ones back."
+  [user fields on-close]
   [user-form {:initial      {:name   (:user/name user)
                              :role   (:user/role user)
                              :status (:user/status user)}
@@ -100,10 +128,13 @@
               :fields       fields
               :submit-label "Speichern"
               :on-submit    (fn [{:keys [name role status pin]}]
-                              (re-frame/dispatch [::events/user-update
-                                                  {:id     (:user/id user)
-                                                   :name   name
-                                                   :role   role
-                                                   :status status
-                                                   :pin    pin}])
+                              (re-frame/dispatch
+                               [::events/user-update
+                                (if (= fields :self)
+                                  {:id (:user/id user) :pin pin}
+                                  {:id     (:user/id user)
+                                   :name   name
+                                   :role   role
+                                   :status status
+                                   :pin    pin})])
                               (on-close))}])
