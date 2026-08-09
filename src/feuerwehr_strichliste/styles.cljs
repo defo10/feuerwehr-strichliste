@@ -32,7 +32,8 @@
      "--color-outline"          "#e5e7eb"
      "--color-surface-hover"    "#f9fafb"
      "--color-surface-active"   "#e5e7eb"
-     "--color-on-surface-muted" "#c0c4cc"
+     "--color-on-surface-muted" "#454e5c"
+     "--color-decoration"       "#7d8794"
      "--shadow"                 "0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.06)"
      "--shadow-hover"           "0 4px 12px rgba(0,0,0,0.12)"
      "--radius"                 "12px"}]
@@ -72,6 +73,12 @@
      :cursor           "not-allowed"}]
 
    [:.has-text-primary {:color "var(--color-primary)"}]
+
+   ;; Bulma's grey helper is ~4.2:1 on our page background and is applied to most secondary text
+   ;; in the app. Its helpers are declared !important, so beating them takes one too.
+   [:.has-text-grey {:color "var(--color-on-surface-muted) !important"}]
+
+   [:.is-size-7 {:font-size "0.875rem !important"}]
 
    [:.page
     {:padding "2rem 3.75rem 2rem 2rem"}]
@@ -194,7 +201,7 @@
    [:.optional-hint
     {:color       "var(--color-on-surface-muted)"
      :font-weight 400
-     :font-size   (rem 0.8)}]
+     :font-size   (rem 0.875)}]
 
    ;; a value the form shows but does not let you edit — deliberately not a disabled .input,
    ;; which reads as "broken field" rather than "not yours to change"
@@ -482,7 +489,7 @@
      :letter-spacing  "0.05em"
      :padding         "0.15rem 0.4rem"
      :border-radius   "4px"
-     :background      "var(--color-on-surface-muted)"
+     :background      "var(--color-on-surface)"
      :color           "var(--color-surface)"}]
 
    [:.item-grid-separator
@@ -728,7 +735,7 @@
      :user-select     "none"
      :transition      "none"}
     [:&:hover {:background "var(--color-outline)"}]
-    [:&.inactive {:color "var(--color-on-surface-muted)" :cursor "default"}]
+    [:&.inactive {:color "var(--color-decoration)" :cursor "default"}]
     [:&.active {:background "var(--color-primary)" :color "var(--color-on-primary)"
                 :transition "background 0.25s ease, color 0.25s ease"}]]
 
