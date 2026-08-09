@@ -37,9 +37,13 @@
           (.disconnect obs)))
 
       :reagent-render
-      (fn [{:keys [used-letters id-prefix top]}]
+      ;; `inset?` opts this page's bar into the device's right inset; without it the bar sits at
+      ;; the screen edge as before.
+      (fn [{:keys [used-letters id-prefix top inset?]}]
         (let [active @active-letter]
-          [:div.alphabet-bar (merge {:translate "no"} (when top {:style {:top top}}))
+          [:div {:class (str "alphabet-bar" (when inset? " alphabet-bar--inset"))
+                 :translate "no"
+                 :style     (when top {:top top})}
            (doall (for [letter alphabet]
                     (let [active?  (= letter active)
                           enabled? (contains? used-letters letter)]

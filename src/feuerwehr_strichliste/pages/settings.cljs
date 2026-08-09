@@ -6,6 +6,9 @@
    [feuerwehr-strichliste.settings.events :as settings-events]
    [feuerwehr-strichliste.settings.subs :as settings-subs]
    [feuerwehr-strichliste.sync.subs :as sync-subs]
+   [feuerwehr-strichliste.device.db :as device-db]
+   [feuerwehr-strichliste.device.events :as device-events]
+   [feuerwehr-strichliste.device.subs :as device-subs]
    [feuerwehr-strichliste.top-up.subs :as top-up-subs]
    [feuerwehr-strichliste.util :as util]
    [feuerwehr-strichliste.item.views :refer [format-price]]))
@@ -117,6 +120,47 @@
          (when @saved?
            [:p.import-status.import-status--success {:style {:margin-top "0.5rem"}} "Gespeichert"])]))))
 
+(defn- display-card [_inset]
+  ;; `visible?` and `fading?` are two flags rather than one so the band can animate out after the
+  ;; drag instead of vanishing: fading? starts the transition, visible? removes the element once
+  ;; it has finished.
+  (let [visible? (r/atom false)
+        fading?  (r/atom false)
+        timer    (atom nil)
+        show!    (fn []
+                   (some-> @timer js/clearTimeout)
+                   (reset! fading? false)
+                   (reset! visible? true))
+        hide!    (fn []
+                   (reset! fading? true)
+                   (reset! timer (js/setTimeout #(reset! visible? false) 400)))]
+    (fn [inset]
+      [:div {:style {:margin-top "2.5rem"}}
+       [:h2.page-title "Anzeige"]
+       [:p.has-text-grey
+        "Rand rechts freihalten, wenn Rahmen oder Halterung den Bildschirm verdecken. "
+        "Verschiebt zurzeit die Startseite und die Buchstabenleiste."]
+       [:div {:style {:max-width "28rem" :margin "1rem 0"}}
+        [:div.form-field
+         [:label (str "Rechter Rand · " inset " px")]
+         [:input.slider
+          {:type            "range"
+           :min             0
+           :max             device-db/max-inset
+           :value           inset
+           :on-change       #(re-frame/dispatch [::device-events/set-right-inset
+                                                 (.. % -target -value)])
+           :on-pointer-down show!
+           :on-pointer-up   hide!
+           :on-focus        show!
+           :on-blur         hide!}]]
+        [:button.button.is-light.is-small
+         {:disabled (zero? inset)
+          :on-click #(re-frame/dispatch [::device-events/set-right-inset 0])}
+         "Zurücksetzen"]]
+       (when @visible?
+         [:div.edge-ruler {:class (when @fading? "fading")}])])))
+
 (defn- backup-card [sync]
   [:div {:style {:margin-top "2.5rem"}}
    [:h2.page-title "Sicherung"]
@@ -129,7 +173,8 @@
         import-state  (re-frame/subscribe [::settings-subs/import-state])
         summary       (re-frame/subscribe [::settings-subs/import-summary])
         import-result (re-frame/subscribe [::settings-subs/import-result])
-        payment       (re-frame/subscribe [::top-up-subs/payment-instructions])]
+        payment       (re-frame/subscribe [::top-up-subs/payment-instructions])
+        right-inset   (re-frame/subscribe [::device-subs/right-inset])]
     (fn []
       (let [{:keys [filename rows errors]} @import-state
             {:keys [total]
@@ -182,5 +227,7 @@
                "Abbrechen"]]])
 
           [payment-card @payment]
+
+          [display-card @right-inset]
 
           [backup-card @sync]]]))))

@@ -73,7 +73,7 @@
             [:div {:id (str "letter-" letter) :key letter}
              (for [u group]
                ^{:key (:user/id u)} [user-card u])])]
-         [alphabet-bar {:used-letters used-letters :id-prefix "letter-"}]
+         [alphabet-bar {:used-letters used-letters :id-prefix "letter-" :inset? true}]
          (when user-id [pin-modal pin])
          (when toast
            [:div.rfid-toast {:class (str "rfid-toast--" (name (:type toast)))}

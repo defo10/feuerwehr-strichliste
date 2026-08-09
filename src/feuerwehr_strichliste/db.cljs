@@ -5,6 +5,7 @@
             [feuerwehr-strichliste.user.db :as user-db]
             [feuerwehr-strichliste.item.db :as item-db]
             [feuerwehr-strichliste.sync.db :as sync-db]
+            [feuerwehr-strichliste.device.db :as device-db]
             [malli.core :as m]
             [malli.error :as me]
             [re-frame.core :as re-frame]
@@ -22,7 +23,8 @@
                        {}))))))
 
 (def ^:private default-ui
-  (merge auth-db/default-ui user-db/default-ui item-db/default-ui sync-db/default-ui))
+  (merge auth-db/default-ui user-db/default-ui item-db/default-ui sync-db/default-ui
+         device-db/default-ui))
 
 (def empty-db
   {:snapshot     reducer/empty-snapshot

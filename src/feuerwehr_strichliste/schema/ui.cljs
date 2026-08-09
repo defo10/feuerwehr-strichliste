@@ -54,6 +54,10 @@
            [:message         [:maybe string?]]
            [:connecting?     boolean?]
            [:attempt         nat-int?]]]
+   ;; device — how this tablet's hardware differs from the screen the layout assumes. Like :sync,
+   ;; it describes one device and never becomes domain state.
+   [:device [:map
+             [:right-inset nat-int?]]]
    ;; rfid (lazily set, not in default-ui)
    [:pending-rfid {:optional true} [:maybe string?]]
    [:rfid-toast   {:optional true} [:maybe [:map [:message string?] [:type keyword?]]]]])

@@ -34,6 +34,9 @@
      "--color-surface-active"   "#e5e7eb"
      "--color-on-surface-muted" "#454e5c"
      "--color-decoration"       "#7d8794"
+     ;; width of the screen's right edge this device cannot use — bezel, case or mount. Set at
+     ;; runtime from the display settings; a rule opts in by mentioning it.
+     "--right-inset"            "0px"
      "--shadow"                 "0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.06)"
      "--shadow-hover"           "0 4px 12px rgba(0,0,0,0.12)"
      "--radius"                 "12px"}]
@@ -81,7 +84,7 @@
    [:.is-size-7 {:font-size "0.875rem !important"}]
 
    [:.page
-    {:padding "2rem 3.75rem 2rem 2rem"}]
+    {:padding "2rem calc(3.75rem + var(--right-inset)) 2rem 2rem"}]
 
    [:.page-header
     {:display        "flex"
@@ -207,6 +210,29 @@
    ;; which reads as "broken field" rather than "not yours to change"
    [:.form-static
     {:padding "0.4em 0"}]
+
+   [:.slider
+    {:width      "100%"
+     :height     (rem 2.5)
+     :cursor     "pointer"
+     :accent-color "var(--color-primary)"}]
+
+   ;; shows the excluded strip against the real screen edge while the inset is being adjusted.
+   ;; The settings page itself does not inset, so without this there is nothing on screen to
+   ;; judge the value against.
+   [:.edge-ruler
+    {:position       "fixed"
+     :top            0
+     :bottom         0
+     :right          0
+     :width          "var(--right-inset)"
+     :background     "repeating-linear-gradient(45deg, rgba(204,41,54,0.18) 0 8px, rgba(204,41,54,0.08) 8px 16px)"
+     :border-left    "2px dashed var(--color-primary)"
+     :pointer-events "none"
+     :z-index        9998
+     :opacity        1
+     :transition     "opacity 0.4s ease"}
+    [:&.fading {:opacity 0}]]
 
    [:.optional-input
     {:color "var(--color-on-surface-muted)"}
@@ -718,7 +744,10 @@
      :width          (px 44)
      :display        "flex"
      :flex-direction "column"
-     :padding        "0.5rem 0"}]
+     :padding        "0.5rem 0"}
+    ;; per-page opt-in: today only the home screen asks for it, because that is the only layout
+    ;; whose overlap has been measured on the device
+    [:&--inset {:right "var(--right-inset)"}]]
 
    [".table.is-hoverable tbody tr.no-hover:hover" {:background-color "transparent !important"}]
 
