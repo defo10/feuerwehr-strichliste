@@ -54,16 +54,16 @@ log written six months ago hits this code?_
 
 **Never:**
 
-| Change                                        | What breaks                                                                                                                                                          |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Delete or rename an event type                 | `reduce-event` has no `:default` method — the old events are still in the log, and the next replay throws on them.                                                    |
-| Rename or repurpose a field on an existing event | Old events keep the old key. A repurposed key means one thing before release N and another after, and the log contains both — Curly's Law, with no way to fix it later. |
-| Make an existing event field required          | Retroactively invalidates every event already written without it.                                                                                                     |
-| Add a required key to `Snapshot`               | `::initialize-from-storage` loads the persisted snapshot **verbatim**, with no migration step, so the stored shape must satisfy the current schema on the next launch. |
-| Rename a konserve key                          | Orphans the data behind it. The layout is permanent: `:event-log`, `[:snapshot]`, `[:item-images …]`, `[:sync :config]`, `[:sync :last-event-id]`.                     |
-| Rename or drop a `:user/role` or `:user/status` value | Both are persisted in the snapshot *and* in historical events.                                                                                                 |
-| Edit an applied Supabase migration             | The hosted project has already run it. Migrations are forward-only — add a new file.                                                                                  |
-| Rewrite or drop events to fix a mistake        | The log is append-only by design. Correct with a **compensating event**.                                                                                              |
+| Change                                                | What breaks                                                                                                                                                             |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Delete or rename an event type                        | `reduce-event` has no `:default` method — the old events are still in the log, and the next replay throws on them.                                                      |
+| Rename or repurpose a field on an existing event      | Old events keep the old key. A repurposed key means one thing before release N and another after, and the log contains both — Curly's Law, with no way to fix it later. |
+| Make an existing event field required                 | Retroactively invalidates every event already written without it.                                                                                                       |
+| Add a required key to `Snapshot`                      | `::initialize-from-storage` loads the persisted snapshot **verbatim**, with no migration step, so the stored shape must satisfy the current schema on the next launch.  |
+| Rename a konserve key                                 | Orphans the data behind it. The layout is permanent: `:event-log`, `[:snapshot]`, `[:item-images …]`, `[:sync :config]`, `[:sync :last-event-id]`.                      |
+| Rename or drop a `:user/role` or `:user/status` value | Both are persisted in the snapshot _and_ in historical events.                                                                                                          |
+| Edit an applied Supabase migration                    | The hosted project has already run it. Migrations are forward-only — add a new file.                                                                                    |
+| Rewrite or drop events to fix a mistake               | The log is append-only by design. Correct with a **compensating event**.                                                                                                |
 
 **Instead:**
 
@@ -79,7 +79,7 @@ log written six months ago hits this code?_
 - **Keep the codec able to decode old payloads.** `json->event` is the restore path for JSON written
   by earlier versions; removing a key from `keyword-valued` silently changes how old rows decode.
 - **Keep new SQL constraints satisfiable by historical payloads.** A tablet that loses its watermark
-  re-pushes the *entire* log, and a constraint violation is classified `:permanent`, which halts the
+  re-pushes the _entire_ log, and a constraint violation is classified `:permanent`, which halts the
   queue until an admin intervenes.
 
 Removing dead code is still fine when it is genuinely dead — a UI component, a sub, a helper. What
@@ -130,7 +130,31 @@ want to make use of this wherever possible in order to make the spec more descri
 
 Data shapes must be communicated through the parameter names. Respect Curly's Law: A variable should mean one thing, and one thing only. It should not mean one thing in one circumstance, and carry a different value from a different domain some other time. It should not mean two things at once. It must not be both a floor polish and a dessert topping. It should mean One Thing, and should mean it all of the time.
 
----
+Use a layered framework design, where each layer addresses a
+narrowly scoped problem and is then used by the next layer to solve
+a bigger problem. This is true both at a high level, and at the level of individual
+classes and methods. Convenience APIs belong at the layer above the one they are simplifying.
+Methods. Sibling layers should not communicate directly with each other. Outer layers may faciliate communication.
+Adhere to the Single-Abstraction-Principles. Be mindful and conscious about the layers of the system.
+Each API should be self-contained and should not know about other features.
+Interleaving concepts leads to _complexity_.
+
+Consciously consider what modules you touch and create, and how that will affect coupling of code.
+
+"The best modules are deep. They allow a lot of functionality to be accessed through a simple interface."
+
+### Testing
+
+Keep tests DAMP (Descriptive and Meaningful Phrases). Tests should be as self-contained as possible, so that readers don't
+need to understand a lot of helpers and setup functions first.
+
+### Comments
+
+- Use comments sparingly
+- Use comments to explain the effect of difficult code
+- Use comments to briefly explain why non-obvious decisions were made
+- Use comments to provide an overview of classes, and APIs
+- Do not use comments explaining methods calls.
 
 ### Glossary
 
@@ -310,7 +334,7 @@ Subscriptions are layered. Never do computation in an extractor.
 
 The snapshot holds **domain current-state** — folds like `:user/balance` and `:item/stock`. It must
 not hold **presentation-shaped** data: signed amounts, resolved names, UI status flags. Those are
-*derived at read time* by a pure projection called from a memoized materializer sub, never stored.
+_derived at read time_ by a pure projection called from a memoized materializer sub, never stored.
 
 **The test question for any field:** _if the UI changed, would this field change?_
 
@@ -511,14 +535,14 @@ replicated; it is a cache.
 
 #### Namespaces (`src/feuerwehr_strichliste/sync/`)
 
-| ns              | role                                                                                                            |
-| --------------- | --------------------------------------------------------------------------------------------------------------- |
-| `codec.cljs`    | `event->json` / `json->event`. **Never `clj->js`** — it drops keyword namespaces silently (`:user/created` → `"created"`), corrupting the archive without an error. Property-tested round-trip. |
-| `flush.cljs`    | The pure half: `pending-after`, `event->row`, `error-class`, `backoff-for`, `stale?`, `run-flush!`. No IO — `run-flush!` takes `push!`/`save-watermark!` as arguments, so the state machine is testable. |
-| `transport.cljs`| The IO boundary: `PSyncTransport` (`sign-in!`, `push-events!`, `sign-out!`) and its supabase-js implementation. Tests drive a fake; Karma never touches the network. |
-| `events.cljs`   | Effects and events, plus the `client`/`config` atoms (IO-layer state, public so tests can inject a fake).        |
-| `subs.cljs`     | `::sync` (the `[:ui :sync]` slice) and `::staleness`.                                                            |
-| `db.cljs`       | `[:ui :sync]` defaults.                                                                                          |
+| ns               | role                                                                                                                                                                                                     |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `codec.cljs`     | `event->json` / `json->event`. **Never `clj->js`** — it drops keyword namespaces silently (`:user/created` → `"created"`), corrupting the archive without an error. Property-tested round-trip.          |
+| `flush.cljs`     | The pure half: `pending-after`, `event->row`, `error-class`, `backoff-for`, `stale?`, `run-flush!`. No IO — `run-flush!` takes `push!`/`save-watermark!` as arguments, so the state machine is testable. |
+| `transport.cljs` | The IO boundary: `PSyncTransport` (`sign-in!`, `push-events!`, `sign-out!`) and its supabase-js implementation. Tests drive a fake; Karma never touches the network.                                     |
+| `events.cljs`    | Effects and events, plus the `client`/`config` atoms (IO-layer state, public so tests can inject a fake).                                                                                                |
+| `subs.cljs`      | `::sync` (the `[:ui :sync]` slice) and `::staleness`.                                                                                                                                                    |
+| `db.cljs`        | `[:ui :sync]` defaults.                                                                                                                                                                                  |
 
 UI lives in `pages/settings.cljs` (the "Sicherung" card) and `pages/overview.cljs` (the staleness
 banner). Commands are guarded by the `:configure-sync` capability.
@@ -563,10 +587,10 @@ project.
 
 Failure handling (`flush/error-class`):
 
-| Class     | Examples                                              | Behaviour                                                    |
-| --------- | ----------------------------------------------------- | ------------------------------------------------------------ |
-| Retryable | offline, 5xx, 401 (supabase-js refreshes the session)  | state `:error`, back off 1m → 5m → 15m → 60m, retry           |
-| Permanent | any other 4xx: constraint violation, mangled payload   | state `:blocked` — **halt**, freeze the watermark, admin only |
+| Class     | Examples                                              | Behaviour                                                     |
+| --------- | ----------------------------------------------------- | ------------------------------------------------------------- |
+| Retryable | offline, 5xx, 401 (supabase-js refreshes the session) | state `:error`, back off 1m → 5m → 15m → 60m, retry           |
+| Permanent | any other 4xx: constraint violation, mangled payload  | state `:blocked` — **halt**, freeze the watermark, admin only |
 
 Nothing is ever skipped: a gap in an archive is worse than a stalled archive, because a stalled one
 is visible and a gap is not.
@@ -581,7 +605,7 @@ One table, `public.events`. `payload` is the domain event verbatim and is the on
 reads; `event_id`, `type`, `actor`, `subject` and `occurred_at` are **generated** projections of it,
 so the two cannot drift while SQL can still index and audit the log. `device_id`/`device_name` are
 transport metadata (which tablet sent this) and therefore columns, not payload — they make a second
-writer *detectable*, which matters because the design assumes a single writer. The primary key
+writer _detectable_, which matters because the design assumes a single writer. The primary key
 `(tenant_id, event_id)` is what makes the push idempotent.
 
 **The tablet is write-only and its only door is a function.** RLS is on with no policies, all
@@ -594,7 +618,7 @@ consequences worth knowing before changing anything here:
   SELECT privilege, which is exactly what a write-only tablet must not have; without upsert there is
   no `on conflict do nothing`, and a re-pushed batch would wedge the queue on a duplicate key.
 - **`:event/timestamp` must keep its trailing `Z`.** `occurred_at` is a generated column, so its
-  cast must be immutable; `text::timestamptz` is only *stable* in general. A check constraint
+  cast must be immutable; `text::timestamptz` is only _stable_ in general. A check constraint
   requires the explicit `Z` (which `.toISOString()` always emits), which is what makes the immutable
   wrapper honest rather than a lie told to the planner.
 
@@ -637,66 +661,3 @@ file, never edit an existing one.
 ### Export
 
 The event log exports as EDN or JSON. Events are self-contained and time-ordered by their UUIDv7 ids, so the export is a complete, human-readable audit trail. No snapshot needed — any consumer rebuilds state by replaying.
-
----
-
-## 1. Think Before Coding
-
-**Don't assume. Don't hide confusion. Surface tradeoffs.**
-
-Before implementing:
-
-- State your assumptions explicitly. If uncertain, ask.
-- If multiple interpretations exist, present them - don't pick silently.
-- If a simpler approach exists, say so. Push back when warranted.
-- If something is unclear, stop. Name what's confusing. Ask.
-
-## 2. Simplicity First
-
-**Minimum code that solves the problem. Nothing speculative.**
-
-- No features beyond what was asked.
-- No abstractions for single-use code.
-- No "flexibility" or "configurability" that wasn't requested.
-- No error handling for impossible scenarios.
-- If you write 200 lines and it could be 50, rewrite it.
-
-Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify.
-
-## 3. Surgical Changes
-
-**Touch only what you must. Clean up only your own mess.**
-
-When editing existing code:
-
-- Don't "improve" adjacent code, comments, or formatting.
-- Don't refactor things that aren't broken.
-- Match existing style, even if you'd do it differently.
-- If you notice unrelated dead code, mention it - don't delete it.
-
-When your changes create orphans:
-
-- Remove imports/variables/functions that YOUR changes made unused.
-- Don't remove pre-existing dead code unless asked.
-
-The test: Every changed line should trace directly to the user's request.
-
-## 4. Goal-Driven Execution
-
-**Define success criteria. Loop until verified.**
-
-Transform tasks into verifiable goals:
-
-- "Add validation" → "Write tests for invalid inputs, then make them pass"
-- "Fix the bug" → "Write a test that reproduces it, then make it pass"
-- "Refactor X" → "Ensure tests pass before and after"
-
-For multi-step tasks, state a brief plan:
-
-```
-1. [Step] → verify: [check]
-2. [Step] → verify: [check]
-3. [Step] → verify: [check]
-```
-
-Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
