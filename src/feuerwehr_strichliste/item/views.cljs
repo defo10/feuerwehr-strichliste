@@ -11,6 +11,16 @@
     (str (when (neg? cents) "-")
          (quot c 100) "," (let [r (mod c 100)] (if (< r 10) (str "0" r) r)) " €")))
 
+(defn format-price-grouped
+  "format-price with thousands separators, for sums. Individual prices stay ungrouped: four-digit
+  figures only turn up once balances are added together."
+  [cents]
+  (let [c     (abs cents)
+        euros (str/replace (str (quot c 100)) #"\B(?=(\d{3})+$)" ".")
+        rest  (mod c 100)]
+    (str (when (neg? cents) "−")
+         euros "," (if (< rest 10) (str "0" rest) rest) " €")))
+
 ;;
 ;; Item card
 ;;

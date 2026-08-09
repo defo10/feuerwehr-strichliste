@@ -599,6 +599,14 @@
      :text-align            "center"
      :font-variant-numeric  "tabular-nums"}]
 
+   [:.col-total
+    {:font-size            (rem 0.75)
+     :font-weight          400
+     :color                "var(--color-on-surface-muted)"
+     :white-space          "nowrap"
+     :font-variant-numeric "tabular-nums"
+     :padding-top          (rem 0.15)}]
+
    [:.col-header
     {:background  "none"
      :border      "none"

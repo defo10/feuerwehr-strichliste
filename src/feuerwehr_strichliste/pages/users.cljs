@@ -12,7 +12,7 @@
    [feuerwehr-strichliste.user.alphabet-bar :refer [alphabet-bar]]
    [feuerwehr-strichliste.item.subs :as item-subs]
    [feuerwehr-strichliste.item.events :as item-events]
-   [feuerwehr-strichliste.item.views :refer [checkout-form format-price]]
+   [feuerwehr-strichliste.item.views :refer [checkout-form format-price format-price-grouped]]
    [feuerwehr-strichliste.ledger :as ledger]
    [feuerwehr-strichliste.top-up.events :as top-up-events]
    [feuerwehr-strichliste.top-up.views :refer [admin-top-up-form]]
@@ -155,13 +155,21 @@
                {:on-click #(reset! show-all? true) :style {:cursor "pointer"}}
                "Mehr anzeigen"])])]))))
 
-(defn- users-table [users can-manage? sort-state expanded-users on-action]
+;; Sits beside the sort button, not inside it: these are figures, and tapping a figure should not
+;; re-sort the table.
+(defn- col-total [& lines]
+  (into [:div.col-total] (map (fn [line] [:div line]) lines)))
+
+(defn- users-table [users totals can-manage? sort-state expanded-users on-action]
   (let [name-sort? (= :name (:col @sort-state))
+        ;; deref before the row seqs are built: make-row runs while the seq is realized, which
+        ;; for a lazy seq is after this render call has ended and the reactive context with it
+        expanded   @expanded-users
         make-row   (fn [user & [anchor-id]]
                      ^{:key (:user/id user)}
                      [:<>
                       [user-row user can-manage? expanded-users anchor-id]
-                      (when (contains? @expanded-users (:user/id user))
+                      (when (contains? expanded (:user/id user))
                         [:tr.no-hover
                          [:td {:col-span 5}
                           [user-event-panel user
@@ -177,8 +185,12 @@
       [:table.table.is-fullwidth.is-hoverable
        [:thead
         [:tr
-         [:th [col-header sort-state :name "Name"]]
-         [:th {:style {:width "1%" :white-space "nowrap"}} [col-header sort-state :balance "Guthaben"]]
+         [:th [col-header sort-state :name "Name"]
+          [col-total (str "insgesamt: " (:count totals))]]
+         [:th {:style {:width "1%" :white-space "nowrap"}}
+          [col-header sort-state :balance "Guthaben"]
+          [col-total (str "Guthaben: " (format-price-grouped (:credits totals)))
+           (str "Schulden: " (format-price-grouped (:debts totals)))]]
          [:th {:style {:width "1%" :white-space "nowrap"}} [col-header sort-state :role "Rolle"]]
          [:th {:style {:width "1%" :white-space "nowrap"}} [col-header sort-state :status "Status"]]
          [:th {:style {:width "1%"}}]]]
@@ -192,12 +204,13 @@
                 (cons (make-row (first group) anchor-id)
                       (map make-row (rest group)))))
             (partition-by #(-> (:user/name %) first str/upper-case) users)))
-          (map make-row users))]]]]))
+          (doall (map make-row users)))]]]]))
 
 (defn users-page []
   (let [all-users      (re-frame/subscribe [::user-subs/all-users])
         editing-user   (re-frame/subscribe [::user-subs/editing-user])
         can-manage?    (re-frame/subscribe [::user-subs/can-manage-users?])
+        totals         (re-frame/subscribe [::user-subs/totals])
         items          (re-frame/subscribe [::item-subs/items])
         add-open?      (r/atom false)
         sort-state     (r/atom {:col :name :dir :asc})
@@ -237,7 +250,7 @@
               [:span "Hinzufügen"]]
              [:span])]
           [:div {:style {:padding (if name-sort? "1.5rem 3.75rem 1.5rem 1.5rem" "1.5rem")}}
-           [users-table users @can-manage? sort-state expanded-users
+           [users-table users @totals @can-manage? sort-state expanded-users
             #(reset! drawer-state %)]]]
 
          (when name-sort?
