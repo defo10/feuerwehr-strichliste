@@ -10,9 +10,10 @@
    [feuerwehr-strichliste.config :as config]
    [feuerwehr-strichliste.styles :as styles]
    [feuerwehr-strichliste.domain.storage :as storage]
+   [feuerwehr-strichliste.domain.event-log :as event-log]
    [feuerwehr-strichliste.domain.effects]
    [feuerwehr-strichliste.item.events :as item-events]
-   [feuerwehr-strichliste.components.error-overlay :refer [error-overlay]]
+   [feuerwehr-strichliste.components.error-overlay :refer [error-overlay persist-failure-overlay]]
    [feuerwehr-strichliste.auth.views :refer [pin-setup-modal]]
    [feuerwehr-strichliste.pages.home :refer [home-page]]
    [feuerwehr-strichliste.pages.overview :refer [overview-page]]
@@ -71,7 +72,9 @@
      ;; rendered above every panel, not inside one: the user is signed in, so routing is live
      ;; and a panel-owned modal would be escapable by navigating away
      [pin-setup-modal]
-     [error-overlay]]))
+     [error-overlay]
+     ;; last, so it sits above everything else, the error overlay included
+     [persist-failure-overlay]]))
 
 (defn dev-setup []
   (when config/debug?
@@ -99,6 +102,9 @@
                                [::events/initialize-empty-db]))
      (re-frame/dispatch [::events/navigate :home])
      (re-frame/dispatch [::item-events/load-images])
+     ;; read the log into memory now, in the background, so the first flush and the first visit
+     ;; to the activity page find it ready
+     (event-log/events @storage/store)
      ;; after storage is ready — sync and the display settings read their config out of konserve
      (re-frame/dispatch [:sync/init])
      (re-frame/dispatch [::device-events/init])

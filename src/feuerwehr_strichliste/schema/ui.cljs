@@ -29,6 +29,8 @@
    [:top-up-editing? {:optional true} [:maybe boolean?]]
    ;; general (lazily set, not in default-ui)
    [:error        {:optional true} [:maybe [:map [:type keyword?] [:message string?]]]]
+   ;; a failed :persist! — the technical message, kept on screen until the app is reloaded
+   [:persist-failure {:optional true} [:maybe string?]]
    [:activity-log {:optional true} [:maybe [:sequential domain/DomainEvent]]]
    ;; settings / csv import (lazily set, not in default-ui)
    ;; :rows is empty whenever :errors is non-empty — the import is all-or-nothing

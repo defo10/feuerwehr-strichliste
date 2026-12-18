@@ -45,6 +45,13 @@
  (fn-traced [db [_ type message]]
             (assoc-in db [:ui :error] {:type type :message message})))
 
+;; Not an :error: an error can be dismissed and overwritten by the next one, and this must stay on
+;; screen until someone who can fix the tablet has seen it.
+(re-frame/reg-event-db
+ :persist/failed
+ (fn-traced [db [_ message]]
+            (assoc-in db [:ui :persist-failure] (or message "unbekannter Fehler"))))
+
 (re-frame/reg-event-db
  :error/dismiss
  (fn-traced [db _]

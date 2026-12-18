@@ -11,6 +11,7 @@
    [cljs.core.async :refer [go <!]]
    [feuerwehr-strichliste.config :as app-config]
    [feuerwehr-strichliste.domain.storage :as storage]
+   [feuerwehr-strichliste.domain.event-log :as event-log]
    [feuerwehr-strichliste.domain.reducer :as reducer]
    [feuerwehr-strichliste.domain.permissions :as permissions]
    [feuerwehr-strichliste.sync.db :as sync-db]
@@ -73,7 +74,9 @@
  (fn [_]
    (go
      (try
-       (let [log       (<! (k/reduce-log @storage/store :event-log conj []))
+       (let [log       (<! (event-log/events @storage/store))
+             _         (when (instance? js/Error log)
+                         (throw log))
              watermark (<! (k/get-in @storage/store [:sync :last-event-id]))
              pending   (flush/pending-after log watermark)
              cfg       @config]

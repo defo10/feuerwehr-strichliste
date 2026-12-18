@@ -37,6 +37,11 @@
    (get user :user/balance 0)))
 
 (re-frame/reg-sub
+ ::persist-failure
+ (fn [db _]
+   (get-in db [:ui :persist-failure])))
+
+(re-frame/reg-sub
  ::activity-log
  (fn [db _]
    (get-in db [:ui :activity-log])))
