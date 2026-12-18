@@ -7,6 +7,14 @@
    ["bcryptjs" :as bcrypt]
    [day8.re-frame.tracing :refer-macros [fn-traced]]))
 
+(defn- signed-in
+  "`db` with `user` signed in. Every way of signing in goes through here, so each one also
+  re-arms the negative-balance reminder, which the overview shows once per sign-in."
+  [db user]
+  (-> db
+      (assoc-in [:ui :current-user-id] (:user/id user))
+      (assoc-in [:ui :balance-reminder?] true)))
+
 (defn- sign-in
   "Signs `user` in and navigates to the overview. A pinless user reaches this without
   presenting a credential; the log records the sign-in the same way either way."
@@ -21,7 +29,7 @@
                                      :auth/success    true}))]
     {:db       (-> db
                    (assoc :snapshot snapshot)
-                   (assoc-in [:ui :current-user-id] (:user/id user)))
+                   (signed-in user))
      :persist! {:events [event] :snapshot snapshot}
      :navigate :overview}))
 
@@ -75,7 +83,7 @@
                   (if valid?
                     {:db       (-> db'
                                    (assoc :snapshot snapshot)
-                                   (assoc-in [:ui :current-user-id] (:user/id user)))
+                                   (signed-in user))
                      :persist! {:events [event] :snapshot snapshot}
                      :navigate :overview}
                     {:db       (-> db'
@@ -137,6 +145,7 @@
                              (assoc-in [:ui :pin] {:user-id nil :digits "" :error nil :success false})
                              (assoc-in [:ui :pin-setup] {:digits ""})
                              (assoc-in [:ui :rfid-capture] nil)
+                             (assoc-in [:ui :balance-reminder?] false)
                              (assoc-in [:ui :cart] {})
                              (assoc-in [:ui :active-tab] :drink))
                :persist! {:events [event] :snapshot snapshot}
@@ -192,7 +201,7 @@
             {:snapshot snapshot})]
       {:db       (-> db
                      (assoc :snapshot snapshot)
-                     (assoc-in [:ui :current-user-id] (:user/id user))
+                     (signed-in user)
                      (assoc-in [:ui :rfid-toast] nil))
        :persist! {:events (cond-> [sign-in-event] digest-event (conj digest-event))
                   :snapshot snapshot}

@@ -138,6 +138,8 @@
         top-up-editing? (re-frame/subscribe [::top-up-subs/top-up-editing?])
         pending-rfid    (re-frame/subscribe [::auth-subs/pending-rfid])
         rfid-capture    (re-frame/subscribe [::auth-subs/rfid-capture])
+        reminder        (re-frame/subscribe [::top-up-subs/balance-reminder])
+        payment         (re-frame/subscribe [::top-up-subs/payment-instructions])
         drawer-open?    (r/atom false)]
     (fn []
       (let [user        @current-user
@@ -146,7 +148,8 @@
             admin?      (= :admin (:user/role user))
             stale       @staleness
             pending     @pending-rfid
-            capture     @rfid-capture]
+            capture     @rfid-capture
+            debt        @reminder]
         [:div.overview-layout
          [:div.main-content
           (when (and admin? stale)
@@ -230,6 +233,21 @@
           (when @profile-open?
             [edit-user-form user :self
              #(re-frame/dispatch [::user-events/close-profile])])]
+         (when debt
+           [modal {:on-close #(re-frame/dispatch [::top-up-events/dismiss-balance-reminder])}
+            [:p.confirm-message
+             "Dein Guthaben ist im Minus: "
+             [:strong {:style {:color "var(--color-primary)"}} (format-balance debt)]]
+            [:p.confirm-message "Bitte überweise den offenen Betrag:"]
+            [payment-instructions @payment "confirm-message"]
+            [:div.confirm-actions
+             [:button.button.is-primary
+              {:on-click #(do (re-frame/dispatch [::top-up-events/dismiss-balance-reminder])
+                              (re-frame/dispatch [::top-up-events/open-top-up-form]))}
+              "Einzahlen"]
+             [:button.button.is-light
+              {:on-click #(re-frame/dispatch [::top-up-events/dismiss-balance-reminder])}
+              "Später"]]])
          (when capture
            [modal {:on-close #(re-frame/dispatch [::auth-events/cancel-rfid-capture])}
             [:p.confirm-message

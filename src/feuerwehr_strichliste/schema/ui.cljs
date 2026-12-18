@@ -27,6 +27,9 @@
    ;; top-up (lazily set, not in default-ui)
    [:pending-top-up  {:optional true} [:maybe [:map [:user-id string?] [:amount pos-int?]]]]
    [:top-up-editing? {:optional true} [:maybe boolean?]]
+   ;; set by every sign-in, cleared by dismissing the reminder or signing out; the reminder shows
+   ;; only while the signed-in user's balance is negative
+   [:balance-reminder? {:optional true} [:maybe boolean?]]
    ;; general (lazily set, not in default-ui)
    [:error        {:optional true} [:maybe [:map [:type keyword?] [:message string?]]]]
    ;; a failed :persist! — the technical message, kept on screen until the app is reloaded

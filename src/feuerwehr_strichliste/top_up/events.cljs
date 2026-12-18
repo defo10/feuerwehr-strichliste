@@ -48,6 +48,11 @@
             (assoc-in db [:ui :pending-top-up] nil)))
 
 (re-frame/reg-event-db
+ ::dismiss-balance-reminder
+ (fn-traced [db _]
+            (assoc-in db [:ui :balance-reminder?] false)))
+
+(re-frame/reg-event-db
  ::open-top-up-form
  (fn-traced [db _]
             (assoc-in db [:ui :top-up-editing?] true)))
