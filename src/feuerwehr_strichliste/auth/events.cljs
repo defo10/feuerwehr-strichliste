@@ -135,6 +135,7 @@
                              (assoc-in [:ui :current-user-id] nil)
                              (assoc-in [:ui :pin] {:user-id nil :digits "" :error nil :success false})
                              (assoc-in [:ui :pin-setup] {:digits ""})
+                             (assoc-in [:ui :rfid-capture] nil)
                              (assoc-in [:ui :cart] {})
                              (assoc-in [:ui :active-tab] :drink))
                :persist! {:events [event] :snapshot snapshot}
@@ -149,6 +150,16 @@
  ::clear-pending-rfid
  (fn-traced [db _]
             (assoc-in db [:ui :pending-rfid] nil)))
+
+(re-frame/reg-event-db
+ ::start-rfid-capture
+ (fn-traced [db _]
+            (assoc-in db [:ui :rfid-capture] :waiting)))
+
+(re-frame/reg-event-db
+ ::cancel-rfid-capture
+ (fn-traced [db _]
+            (assoc-in db [:ui :rfid-capture] nil)))
 
 (re-frame/reg-event-fx
  ::rfid-input
@@ -184,8 +195,20 @@
                     already-linked? (and current-hash (bcrypt/compareSync rfid-string current-hash))]
                 ;; while PIN setup is pending, chip linking is suppressed: a pinless user cannot
                 ;; own a chip yet, and a link dialog must not stack on the blocking setup modal
-                (if (or already-linked? (auth-db/pin-setup-required? current-user))
+                (cond
+                  (auth-db/pin-setup-required? current-user)
                   {:db db}
-                  {:db (assoc-in db [:ui :pending-rfid] rfid-string)}))
+
+                  ;; a stray scan of one's own chip is ignored, but a member who asked to read
+                  ;; in a chip is waiting for an answer
+                  already-linked?
+                  (if (get-in db [:ui :rfid-capture])
+                    {:db (assoc-in db [:ui :rfid-capture] :already-linked)}
+                    {:db db})
+
+                  :else
+                  {:db (-> db
+                           (assoc-in [:ui :rfid-capture] nil)
+                           (assoc-in [:ui :pending-rfid] rfid-string))}))
 
               {:db db})))

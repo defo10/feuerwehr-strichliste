@@ -36,3 +36,8 @@
  ::pending-rfid
  (fn [db _]
    (get-in db [:ui :pending-rfid])))
+
+(re-frame/reg-sub
+ ::rfid-capture
+ (fn [db _]
+   (get-in db [:ui :rfid-capture])))

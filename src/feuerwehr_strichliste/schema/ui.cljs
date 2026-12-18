@@ -60,4 +60,7 @@
              [:right-inset nat-int?]]]
    ;; rfid (lazily set, not in default-ui)
    [:pending-rfid {:optional true} [:maybe string?]]
-   [:rfid-toast   {:optional true} [:maybe [:map [:message string?] [:type keyword?]]]]])
+   [:rfid-toast   {:optional true} [:maybe [:map [:message string?] [:type keyword?]]]]
+   ;; "Neuen Chip einlesen": :waiting until a scan arrives; a new chip moves on to :pending-rfid,
+   ;; the member's own chip to :already-linked
+   [:rfid-capture {:optional true} [:maybe [:enum :waiting :already-linked]]]])
