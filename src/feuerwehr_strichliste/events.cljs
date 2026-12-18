@@ -3,6 +3,7 @@
    [re-frame.core :as re-frame]
    [feuerwehr-strichliste.db :as db]
    [feuerwehr-strichliste.domain.permissions :as permissions]
+   [feuerwehr-strichliste.domain.snapshot-tail :as snapshot-tail]
    [day8.re-frame.tracing :refer-macros [fn-traced]]))
 
 (re-frame/reg-event-db
@@ -12,8 +13,8 @@
 
 (re-frame/reg-event-db
  ::initialize-from-storage
- (fn-traced [_ [_ {:keys [snapshot]}]]
-            (assoc db/empty-db :snapshot snapshot)))
+ (fn-traced [_ [_ {:keys [snapshot tail]}]]
+            (assoc db/empty-db :snapshot (snapshot-tail/restore snapshot tail))))
 
 (re-frame/reg-event-fx
  ::load-activity-log
@@ -37,7 +38,9 @@
             ;; check permissions themselves — this only keeps the UI from ever rendering.
             (let [role (get-in db [:snapshot :users (get-in db [:ui :current-user-id]) :user/role])]
               (if (permissions/can-view-panel? role active-panel)
-                {:db (assoc db :active-panel active-panel)}
+                (cond-> {:db (assoc db :active-panel active-panel)}
+                  ;; between two users: the one moment a large write disturbs nobody
+                  (= :home-panel active-panel) (assoc :checkpoint-snapshot! nil))
                 {:navigate :home}))))
 
 (re-frame/reg-event-db

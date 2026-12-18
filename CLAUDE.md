@@ -59,8 +59,8 @@ log written six months ago hits this code?_
 | Delete or rename an event type                        | `reduce-event` has no `:default` method — the old events are still in the log, and the next replay throws on them.                                                      |
 | Rename or repurpose a field on an existing event      | Old events keep the old key. A repurposed key means one thing before release N and another after, and the log contains both — Curly's Law, with no way to fix it later. |
 | Make an existing event field required                 | Retroactively invalidates every event already written without it.                                                                                                       |
-| Add a required key to `Snapshot`                      | `::initialize-from-storage` loads the persisted snapshot **verbatim**, with no migration step, so the stored shape must satisfy the current schema on the next launch.  |
-| Rename a konserve key                                 | Orphans the data behind it. The layout is permanent: `:event-log`, `[:snapshot]`, `[:item-images …]`, `[:sync :config]`, `[:sync :last-event-id]`, `[:auth :chip-key]`. |
+| Add a required key to `Snapshot`                      | `::initialize-from-storage` loads the persisted snapshot **verbatim** (plus the tail replayed on top), with no migration step, so the stored shape must satisfy the current schema on the next launch. |
+| Rename a konserve key                                 | Orphans the data behind it. The layout is permanent: `:event-log`, `[:snapshot]`, `[:item-images …]`, `[:sync :config]`, `[:sync :last-event-id]`, `[:auth :chip-key]`, `[:snapshot-tail]`. |
 | Rename or drop a `:user/role` or `:user/status` value | Both are persisted in the snapshot _and_ in historical events.                                                                                                          |
 | Edit an applied Supabase migration                    | The hosted project has already run it. Migrations are forward-only — add a new file.                                                                                    |
 | Rewrite or drop events to fix a mistake               | The log is append-only by design. Correct with a **compensating event**.                                                                                                |
@@ -386,13 +386,20 @@ re-frame command handler
                         ↓
                persist! effect handler (async)
                  1. append event' to konserve log
-                 2. persist domain' snapshot to konserve
+                 2. append event' to [:snapshot-tail]; keep domain' in memory
                  3. dispatch [:sync/schedule-flush]  → Supabase replication, debounced
+               (back on the home screen: :checkpoint-snapshot! writes domain', trims the tail)
                         ↓
                on error → halt all writing, dispatch [:persist/failed message]
 ```
 
-Steps 1 and 2 are sequential: event before snapshot. This preserves the invariant that replaying the log reproduces the snapshot. Step 3 runs only after the local write succeeded — replication is strictly downstream of persistence and can never fail a domain command.
+Steps 1 and 2 are sequential: log before tail. The full snapshot is **not** written per event —
+it holds every user's history, and writing it on every tap froze the UI for longer the older the
+log grew. It is written at a checkpoint, when the app returns to the home screen (between users),
+marked with `:snapshot/through-event-id`; the tail is then trimmed to the events after that id. At
+launch `snapshot-tail/restore` replays the tail events after that id on top of the stored
+snapshot, so a crash at any point loses nothing that reached the tail and counts nothing twice.
+Replaying the log still reproduces the snapshot. Step 3 runs only after the local write succeeded — replication is strictly downstream of persistence and can never fail a domain command.
 
 The UI updates via `:db` before konserve writes complete. On a local-only app, storage writes are near-certain to succeed. The worst case — tablet dies mid-write — loses the last action.
 
@@ -433,8 +440,11 @@ A command handler:
 ```
 
 The persist effect (pure async IO — no db access) is `domain.effects/persist!`: it appends each
-event (and adds it to the in-memory `event-log` mirror only once konserve has it), writes the
-snapshot, then schedules a sync flush. See the failure rules above.
+event (and adds it to the in-memory `event-log` mirror only once konserve has it), appends the
+events to `[:snapshot-tail]`, keeps the snapshot for the next checkpoint, then schedules a sync
+flush. Every write — persist and checkpoint — goes through one queue (`enqueue-write!`) and must
+yield `:written`; see the failure rules above. Command handlers still pass `:snapshot` to
+`:persist!` as before.
 
 ---
 
@@ -486,10 +496,12 @@ The event log lives in konserve only — not in the snapshot.
 
 ### Persistence with Konserve
 
-Konserve stores two things:
+Konserve stores three things:
 
 1. **Event log** — ordered list of all domain events, append-only (`k/append store :event-log event`)
-2. **Snapshot** — current materialized state, a cache (`k/assoc-in store [:snapshot] snapshot`)
+2. **Snapshot** — materialized state as of the last checkpoint, a cache (`[:snapshot]`, carrying
+   `:snapshot/through-event-id`, which `restore` strips)
+3. **Snapshot tail** — the events since that checkpoint (`[:snapshot-tail]`), replayed at launch
 
 **Never read the log with `k/reduce-log` directly — use `event-log/events`.** konserve keeps the
 log as a linked list, one IndexedDB read per event, so a full read takes seconds at a few thousand
