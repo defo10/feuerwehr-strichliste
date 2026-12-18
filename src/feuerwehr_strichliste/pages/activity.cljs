@@ -37,7 +37,9 @@
 
 (defn- sort-value [col event users-map]
   (case col
-    :time (.getTime (js/Date. (:event/timestamp event)))
+    ;; ISO-8601 UTC with a trailing Z (enforced, see the Supabase migration) sorts as a string;
+    ;; parsing a Date per comparison made sorting a few thousand events noticeably slow
+    :time (:event/timestamp event)
     :type (name (:event/type event))
     :user (get-in users-map [(:event/actor event) :user/name] "")))
 
@@ -56,7 +58,7 @@
     [:button.col-header {:on-click #(toggle-sort sort-state col)}
      label (when active? (if (= d :asc) " ▲" " ▼"))]))
 
-(defn- details-cell [event users-map items-map log]
+(defn- details-cell [event users-map items-map requests-by-id]
   (case (:event/type event)
     :cart/checked-out
     (let [entries (:checkout/entries event)
@@ -78,7 +80,7 @@
      (str " für " (get-in users-map [(:event/subject event) :user/name] "?"))]
 
     :balance/top-up-confirmed
-    (let [req (first (filter #(= (:event/id %) (:top-up/request-id event)) log))]
+    (let [req (get requests-by-id (:top-up/request-id event))]
       [:td.is-size-7.has-text-grey
        (when req
          [:<>
@@ -114,7 +116,7 @@
 
     [:td]))
 
-(defn- event-row [event users-map items-map log]
+(defn- event-row [event users-map items-map requests-by-id]
   (let [actor-id   (:event/actor event)
         subject-id (:event/subject event)
         actor-name (get-in users-map [actor-id :user/name] "?")
@@ -128,7 +130,7 @@
      [:td.is-size-7.has-text-grey (util/format-date (:event/timestamp event))]
      [:td (event-type-label (:event/type event))]
      [:td nutzer]
-     [details-cell event users-map items-map log]]))
+     [details-cell event users-map items-map requests-by-id]]))
 
 (defn- filter-bar [type-filter user-filter date-from date-to users-map]
   (let [type-open? (r/atom false)
@@ -188,29 +190,49 @@
                             (reset! date-to (util/default-date-to)))}
             "Zurücksetzen"])])})))
 
-(defn- log-table [events sort-state um im log]
+(def page-size
+  "Rows rendered at once. The log holds thousands of events, and rendering them all made the page
+  take seconds to appear; the newest few hundred are what an admin looks for."
+  200)
+
+(defn visible-count
+  "How many of the matching rows to render: `page`'s count while it still belongs to the current
+  filters and sort, else one page. Changing a filter starts again from the top."
+  [page view-key]
+  (if (= view-key (:view-key page))
+    (:count page)
+    page-size))
+
+(defn- log-table [events shown sort-state um im requests-by-id on-more]
   (if (empty? events)
     [:p.has-text-grey "Keine Aktivitäten vorhanden."]
-    [:div {:style {:background    "var(--color-surface)"
-                   :border        "1px solid var(--color-outline)"
-                   :border-radius "var(--radius)"
-                   :box-shadow    "var(--shadow)"
-                   :overflow      "hidden"}}
-     [:div.table-container
-      [:table.table.is-fullwidth.is-hoverable
-       [:thead
-        [:tr
-         [:th [col-header sort-state :time "Zeit"]]
-         [:th [col-header sort-state :type "Ereignis"]]
-         [:th [col-header sort-state :user "Nutzer"]]
-         [:th "Details"]]]
-       [:tbody
-        (for [event events]
-          ^{:key (:event/id event)}
-          [event-row event um im log])]]]]))
+    [:<>
+     [:div {:style {:background    "var(--color-surface)"
+                    :border        "1px solid var(--color-outline)"
+                    :border-radius "var(--radius)"
+                    :box-shadow    "var(--shadow)"
+                    :overflow      "hidden"}}
+      [:div.table-container
+       [:table.table.is-fullwidth.is-hoverable
+        [:thead
+         [:tr
+          [:th [col-header sort-state :time "Zeit"]]
+          [:th [col-header sort-state :type "Ereignis"]]
+          [:th [col-header sort-state :user "Nutzer"]]
+          [:th "Details"]]]
+        [:tbody
+         (for [event (take shown events)]
+           ^{:key (:event/id event)}
+           [event-row event um im requests-by-id])]]]]
+     (when (< shown (count events))
+       [:div {:style {:display "flex" :justify-content "center" :margin-top "1rem"}}
+        [:button.button {:on-click on-more}
+         (str "Mehr anzeigen (" (- (count events) shown) " weitere)")]])]))
 
 (defn activity-page []
   (let [activity-log (re-frame/subscribe [::app-subs/activity-log])
+        requests     (re-frame/subscribe [::app-subs/top-up-requests-by-id])
+        page         (r/atom nil)
         users-map    (re-frame/subscribe [::user-subs/users-map])
         items-map    (re-frame/subscribe [::item-subs/items-map])
         sort-state   (r/atom {:col :time :dir :desc})
@@ -233,6 +255,9 @@
               df       @date-from
               dt       @date-to
               ss       @sort-state
+              reqs     @requests
+              from-ms  (when df (.getTime (js/Date. df)))
+              to-ms    (when dt (+ (.getTime (js/Date. dt)) 86399999))
               filtered (when log
                          (->> log
                               (filter (fn [e]
@@ -244,12 +269,12 @@
                                             (= uf (:event/subject e)))))
                               (filter (fn [e]
                                         (let [t (.getTime (js/Date. (:event/timestamp e)))]
-                                          (and (or (nil? df)
-                                                   (>= t (.getTime (js/Date. df))))
-                                               (or (nil? dt)
-                                                   (<= t (+ (.getTime (js/Date. dt)) 86399999)))))))
+                                          (and (or (nil? from-ms) (>= t from-ms))
+                                               (or (nil? to-ms) (<= t to-ms))))))
                               (apply-sort ss um)
-                              vec))]
+                              vec))
+              view-key [tf uf df dt ss]
+              shown    (visible-count @page view-key)]
           [:div
            [:nav.top-nav
             [:button.button.is-ghost
@@ -263,4 +288,5 @@
             [filter-bar type-filter user-filter date-from date-to um]
             (if (nil? log)
               [:p.has-text-grey "Laden…"]
-              [log-table filtered sort-state um im log])]]))})))
+              [log-table filtered shown sort-state um im reqs
+               #(reset! page {:view-key view-key :count (+ shown page-size)})])]]))})))
