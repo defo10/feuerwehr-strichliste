@@ -24,13 +24,26 @@
 
 (defmulti reduce-event (fn [_snapshot event] (:event/type event)))
 
+(defn- link-chip
+  "A new chip replaces the old one's hash and digest together: a digest left over from the old
+  chip would let it keep signing in."
+  [user rfid-hash rfid-digest]
+  (cond-> (assoc user :user/rfid-hash rfid-hash)
+    rfid-digest       (assoc :user/rfid-digest rfid-digest)
+    (not rfid-digest) (dissoc :user/rfid-digest)))
+
 (defmethod reduce-event :user/updated
-  [snapshot {:keys [user/id user/name user/role user/status user/pin-hash user/rfid-hash]}]
+  [snapshot {:keys [user/id user/name user/role user/status user/pin-hash user/rfid-hash
+                    user/rfid-digest]}]
   (cond-> (update-in snapshot [:users id] merge {:user/name   name
                                                  :user/role   role
                                                  :user/status status})
     pin-hash  (assoc-in [:users id :user/pin-hash] pin-hash)
-    rfid-hash (assoc-in [:users id :user/rfid-hash] rfid-hash)))
+    rfid-hash (update-in [:users id] link-chip rfid-hash rfid-digest)))
+
+(defmethod reduce-event :user/rfid-digest-recorded
+  [snapshot {:keys [event/actor user/rfid-digest]}]
+  (assoc-in snapshot [:users actor :user/rfid-digest] rfid-digest))
 
 (defmethod reduce-event :user/created
   [snapshot {:keys [event/id user/name user/role user/pin-hash]}]

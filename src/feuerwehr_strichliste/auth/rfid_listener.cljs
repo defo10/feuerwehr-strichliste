@@ -1,6 +1,7 @@
 (ns feuerwehr-strichliste.auth.rfid-listener
   (:require [re-frame.core :as re-frame]
-            [feuerwehr-strichliste.auth.events :as auth-events]))
+            [feuerwehr-strichliste.auth.events :as auth-events]
+            [feuerwehr-strichliste.auth.chip-digest :as chip-digest]))
 
 (def ^:private buffer (atom ""))
 (def ^:private timeout-id (atom nil))
@@ -19,7 +20,8 @@
       (let [s @buffer]
         (reset-buffer!)
         (when (>= (count s) 6)
-          (re-frame/dispatch [::auth-events/rfid-input s])))
+          (.then (chip-digest/digest s)
+                 #(re-frame/dispatch [::auth-events/rfid-input s %]))))
       (when (= 1 (count key))
         (swap! buffer str key)
         (reset! timeout-id

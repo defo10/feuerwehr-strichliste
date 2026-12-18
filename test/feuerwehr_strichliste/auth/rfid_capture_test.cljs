@@ -36,10 +36,10 @@
   (testing "the scan replaces the waiting dialog with the link confirmation"
     (re-frame/dispatch-sync [::auth-events/rfid-input "0012345678"])
     (is (nil? (ui :rfid-capture)))
-    (is (= "0012345678" (ui :pending-rfid))))
+    (is (= {:chip "0012345678" :digest nil} (ui :pending-rfid))))
 
   (testing "confirming links the chip to the signed-in user"
-    (re-frame/dispatch-sync [::user-events/user-link-rfid "0012345678"])
+    (re-frame/dispatch-sync [::user-events/user-link-rfid {:chip "0012345678" :digest nil}])
     (let [alex (first (vals (get-in @rf-db/app-db [:snapshot :users])))]
       (is (bcrypt/compareSync "0012345678" (:user/rfid-hash alex))))
     (is (nil? (ui :pending-rfid)))))
@@ -47,7 +47,7 @@
 (deftest scanning-ones-own-chip-after-asking-for-one
   (sign-in-alex-on-overview!)
   (re-frame/dispatch-sync [::auth-events/rfid-input "0012345678"])
-  (re-frame/dispatch-sync [::user-events/user-link-rfid "0012345678"])
+  (re-frame/dispatch-sync [::user-events/user-link-rfid {:chip "0012345678" :digest nil}])
 
   (re-frame/dispatch-sync [::auth-events/start-rfid-capture])
   (re-frame/dispatch-sync [::auth-events/rfid-input "0012345678"])
@@ -58,7 +58,7 @@
 (deftest scanning-ones-own-chip-without-asking-stays-silent
   (sign-in-alex-on-overview!)
   (re-frame/dispatch-sync [::auth-events/rfid-input "0012345678"])
-  (re-frame/dispatch-sync [::user-events/user-link-rfid "0012345678"])
+  (re-frame/dispatch-sync [::user-events/user-link-rfid {:chip "0012345678" :digest nil}])
 
   (re-frame/dispatch-sync [::auth-events/rfid-input "0012345678"])
   (is (nil? (ui :rfid-capture)))

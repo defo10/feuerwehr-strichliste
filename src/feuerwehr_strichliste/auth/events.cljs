@@ -2,6 +2,7 @@
   (:require
    [re-frame.core :as re-frame]
    [feuerwehr-strichliste.auth.db :as auth-db]
+   [feuerwehr-strichliste.auth.chip :as chip]
    [feuerwehr-strichliste.domain.reducer :as reducer]
    ["bcryptjs" :as bcrypt]
    [day8.re-frame.tracing :refer-macros [fn-traced]]))
@@ -161,38 +162,63 @@
  (fn-traced [db _]
             (assoc-in db [:ui :rfid-capture] nil)))
 
+(defn- chip-not-recognised [db]
+  {:db             (assoc-in db [:ui :rfid-toast] {:message "Chip nicht erkannt" :type :error})
+   :dispatch-after {:ms 3000 :dispatch [::clear-rfid-toast]}})
+
+(defn- chip-sign-in
+  "Signs in the chip's owner. `record-digest` is the scan's digest when the user was found by
+  bcrypt: recording it makes their next sign-in a lookup."
+  [db user record-digest]
+  (if (= :active (:user/status user))
+    (let [now (.toISOString (js/Date.))
+          {snapshot :snapshot sign-in-event :event}
+          (reducer/apply-event (:snapshot db)
+                               (fn [id]
+                                 {:event/type      :auth/sign-in-attempted
+                                  :event/id        id
+                                  :event/timestamp now
+                                  :event/actor     (:user/id user)
+                                  :auth/success    true}))
+          {snapshot :snapshot digest-event :event}
+          (if record-digest
+            (reducer/apply-event snapshot
+                                 (fn [id]
+                                   {:event/type       :user/rfid-digest-recorded
+                                    :event/id         id
+                                    :event/timestamp  now
+                                    :event/actor      (:user/id user)
+                                    :user/rfid-digest record-digest}))
+            {:snapshot snapshot})]
+      {:db       (-> db
+                     (assoc :snapshot snapshot)
+                     (assoc-in [:ui :current-user-id] (:user/id user))
+                     (assoc-in [:ui :rfid-toast] nil))
+       :persist! {:events (cond-> [sign-in-event] digest-event (conj digest-event))
+                  :snapshot snapshot}
+       :navigate :overview})
+    (chip-not-recognised db)))
+
+;; `digest` is nil when this tablet has no chip key (yet); every chip then takes the bcrypt path.
 (re-frame/reg-event-fx
  ::rfid-input
- (fn-traced [{:keys [db]} [_ rfid-string]]
+ (fn-traced [{:keys [db]} [_ rfid-string digest]]
             (case (:active-panel db)
               :home-panel
-              (let [users  (vals (get-in db [:snapshot :users]))
-                    user   (first (filter (fn [u]
-                                            (when-let [h (:user/rfid-hash u)]
-                                              (bcrypt/compareSync rfid-string h)))
-                                          users))]
-                (if (and user (= :active (:user/status user)))
-                  (let [{:keys [snapshot event]} (reducer/apply-event
-                                                  (:snapshot db)
-                                                  (fn [id]
-                                                    {:event/type      :auth/sign-in-attempted
-                                                     :event/id        id
-                                                     :event/timestamp (.toISOString (js/Date.))
-                                                     :event/actor     (:user/id user)
-                                                     :auth/success    true}))]
-                    {:db       (-> db
-                                   (assoc :snapshot snapshot)
-                                   (assoc-in [:ui :current-user-id] (:user/id user)))
-                     :persist! {:events [event] :snapshot snapshot}
-                     :navigate :overview})
-                  {:db             (assoc-in db [:ui :rfid-toast] {:message "Chip nicht erkannt" :type :error})
-                   :dispatch-after {:ms 3000 :dispatch [::clear-rfid-toast]}}))
+              (let [users (vals (get-in db [:snapshot :users]))]
+                (if-let [user (chip/find-by-digest users digest)]
+                  (chip-sign-in db user nil)
+                  (if (seq (chip/fallback-candidates users digest))
+                    ;; bcrypt blocks the main thread for a while: show the toast before it starts
+                    {:db             (assoc-in db [:ui :rfid-toast] {:message "Chip wird geprüft…"
+                                                                     :type    :info})
+                     :dispatch-after {:ms 50 :dispatch [::rfid-check-by-bcrypt rfid-string digest]}}
+                    (chip-not-recognised db))))
 
               :overview-panel
               (let [current-user-id (get-in db [:ui :current-user-id])
                     current-user    (get-in db [:snapshot :users current-user-id])
-                    current-hash    (:user/rfid-hash current-user)
-                    already-linked? (and current-hash (bcrypt/compareSync rfid-string current-hash))]
+                    already-linked? (chip/owns-chip? current-user rfid-string digest)]
                 ;; while PIN setup is pending, chip linking is suppressed: a pinless user cannot
                 ;; own a chip yet, and a link dialog must not stack on the blocking setup modal
                 (cond
@@ -209,6 +235,17 @@
                   :else
                   {:db (-> db
                            (assoc-in [:ui :rfid-capture] nil)
-                           (assoc-in [:ui :pending-rfid] rfid-string))}))
+                           (assoc-in [:ui :pending-rfid] {:chip rfid-string :digest digest}))}))
 
               {:db db})))
+
+(re-frame/reg-event-fx
+ ::rfid-check-by-bcrypt
+ (fn-traced [{:keys [db]} [_ rfid-string digest]]
+            ;; someone may have signed in by PIN while the toast was showing
+            (if (= :home-panel (:active-panel db))
+              (let [candidates (chip/fallback-candidates (vals (get-in db [:snapshot :users])) digest)]
+                (if-let [user (chip/find-by-bcrypt candidates rfid-string)]
+                  (chip-sign-in db user digest)
+                  (chip-not-recognised db)))
+              {:db (assoc-in db [:ui :rfid-toast] nil)})))

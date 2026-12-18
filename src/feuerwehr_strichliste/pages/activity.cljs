@@ -22,6 +22,7 @@
    [:item/reactivated         "Artikel reaktiviert"]
    [:user/created             "Nutzer erstellt"]
    [:user/updated             "Nutzer aktualisiert"]
+   [:user/rfid-digest-recorded "Chip-Schnellerkennung eingerichtet"]
    [:auth/sign-in-attempted   "Anmeldeversuch"]
    [:auth/signed-out          "Abgemeldet"]
    [:auth/pin-set             "PIN eingerichtet"]

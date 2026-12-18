@@ -145,7 +145,7 @@
             tab         @active-tab
             admin?      (= :admin (:user/role user))
             stale       @staleness
-            rfid-string @pending-rfid
+            pending     @pending-rfid
             capture     @rfid-capture]
         [:div.overview-layout
          [:div.main-content
@@ -242,12 +242,12 @@
               (case capture
                 :waiting        "Abbrechen"
                 :already-linked "OK")]]])
-         (when rfid-string
+         (when pending
            [modal {:on-close #(re-frame/dispatch [::auth-events/clear-pending-rfid])}
             [:p.confirm-message "Chip erkannt. Diesen Chip mit deinem Konto verknüpfen?"]
             [:div.confirm-actions
              [:button.button.is-primary
-              {:on-click #(re-frame/dispatch [::user-events/user-link-rfid rfid-string])}
+              {:on-click #(re-frame/dispatch [::user-events/user-link-rfid pending])}
               "Ja, verknüpfen"]
              [:button.button.is-light
               {:on-click #(re-frame/dispatch [::auth-events/clear-pending-rfid])}

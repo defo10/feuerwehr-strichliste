@@ -30,7 +30,8 @@
    [feuerwehr-strichliste.device.subs]
    [feuerwehr-strichliste.top-up.events]
    [feuerwehr-strichliste.top-up.subs]
-   [feuerwehr-strichliste.auth.rfid-listener :as rfid-listener]))
+   [feuerwehr-strichliste.auth.rfid-listener :as rfid-listener]
+   [feuerwehr-strichliste.auth.chip-digest :as chip-digest]))
 
 (defmulti panels identity)
 (defmethod panels :default [] [:div "No panel found for this route."])
@@ -105,6 +106,7 @@
      ;; read the log into memory now, in the background, so the first flush and the first visit
      ;; to the activity page find it ready
      (event-log/events @storage/store)
+     (chip-digest/init! @storage/store)
      ;; after storage is ready — sync and the display settings read their config out of konserve
      (re-frame/dispatch [:sync/init])
      (re-frame/dispatch [::device-events/init])

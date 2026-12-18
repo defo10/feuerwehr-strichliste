@@ -61,7 +61,8 @@
    [:device [:map
              [:right-inset nat-int?]]]
    ;; rfid (lazily set, not in default-ui)
-   [:pending-rfid {:optional true} [:maybe string?]]
+   ;; a scanned chip awaiting "verknüpfen?"; :digest is nil when the tablet has no chip key
+   [:pending-rfid {:optional true} [:maybe [:map [:chip string?] [:digest [:maybe domain/RfidDigest]]]]]
    [:rfid-toast   {:optional true} [:maybe [:map [:message string?] [:type keyword?]]]]
    ;; "Neuen Chip einlesen": :waiting until a scan arrives; a new chip moves on to :pending-rfid,
    ;; the member's own chip to :already-linked

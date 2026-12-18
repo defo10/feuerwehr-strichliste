@@ -60,7 +60,7 @@ log written six months ago hits this code?_
 | Rename or repurpose a field on an existing event      | Old events keep the old key. A repurposed key means one thing before release N and another after, and the log contains both — Curly's Law, with no way to fix it later. |
 | Make an existing event field required                 | Retroactively invalidates every event already written without it.                                                                                                       |
 | Add a required key to `Snapshot`                      | `::initialize-from-storage` loads the persisted snapshot **verbatim**, with no migration step, so the stored shape must satisfy the current schema on the next launch.  |
-| Rename a konserve key                                 | Orphans the data behind it. The layout is permanent: `:event-log`, `[:snapshot]`, `[:item-images …]`, `[:sync :config]`, `[:sync :last-event-id]`.                      |
+| Rename a konserve key                                 | Orphans the data behind it. The layout is permanent: `:event-log`, `[:snapshot]`, `[:item-images …]`, `[:sync :config]`, `[:sync :last-event-id]`, `[:auth :chip-key]`. |
 | Rename or drop a `:user/role` or `:user/status` value | Both are persisted in the snapshot _and_ in historical events.                                                                                                          |
 | Edit an applied Supabase migration                    | The hosted project has already run it. Migrations are forward-only — add a new file.                                                                                    |
 | Rewrite or drop events to fix a mistake               | The log is append-only by design. Correct with a **compensating event**.                                                                                                |
@@ -516,6 +516,17 @@ If the snapshot is lost or corrupted, rebuild by replaying the log with **`reduc
 
 ---
 
+### Chip sign-in
+
+A scan arrives as the chip number plus its digest (`auth/chip_digest.cljs`: HMAC-SHA256 under the
+tablet-only key, `<key-id>:<hex>`; nil if the key is unavailable). `auth/chip.cljs` looks the
+digest up directly; only users whose digest is missing or from another key are checked by bcrypt
+(~70–300 ms each), behind a "Chip wird geprüft…" toast, and a bcrypt match records the current
+digest. Linking a chip writes hash and digest together, and a link without a digest **clears** the
+old digest — otherwise a replaced chip would keep signing in.
+
+---
+
 ### Supabase backup
 
 An **off-tablet, append-only replica of the event log** in Supabase Postgres, so that a dead tablet
@@ -634,6 +645,11 @@ event, so it is the first thing the backfill pushes.
 - **PIN and RFID hashes leave the tablet**, pushed as-is so a restore is transparent. A 4-digit PIN
   behind a leaked bcrypt hash is brute-forced in seconds; what protects it is that the database is
   yours alone — RLS blocks all reads and the `service_role` key never leaves your machine.
+- **Chip digests leave the tablet too, the key does not.** `:user/rfid-digest` is an HMAC of the
+  chip number under `[:auth :chip-key]`, a key generated on the tablet and never put in an event —
+  so the backup alone cannot be used to recover chip numbers. A restored tablet has a new key: each
+  member's first chip sign-in falls back to bcrypt and records a fresh digest
+  (`:user/rfid-digest-recorded`). See `auth/chip.cljs`.
 - **Item images are not backed up** — they are konserve blobs outside the event log, so a restored
   tablet has correct balances and complete history but placeholder images.
 - **No in-app restore.** The tablet is write-only by design, so restoring means an admin dump plus an
