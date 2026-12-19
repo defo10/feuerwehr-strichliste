@@ -125,3 +125,27 @@
           (<! (timeout 50))
           (is (= "e3" (get (<! (k/get-in store [:snapshot])) snapshot-tail/through-key))))
         (done)))))
+
+;; The in-memory store never serializes, so it cannot catch a value the real backend rejects —
+;; a subvec in the trimmed tail locked the app on the first checkpoint in production.
+(deftest a-checkpoint-round-trips-through-indexeddb
+  (async done
+    (go
+      (let [cfg   {:backend :indexeddb
+                   :id      (random-uuid)
+                   ;; karma's browser profile is thrown away after the run, so nothing to clean up
+                   :name    (str "effects-test-" (random-uuid))}
+            store (<! (k/create-store cfg {:sync? false}))
+            anna  (created "e1" "Anna")
+            ben   (created "e2" "Ben")
+            after (fn [& events] (reduce reducer/reduce-event reducer/empty-snapshot events))]
+        (reset! storage/store store)
+        (effects/persist! {:events [anna] :snapshot (after anna)})
+        (effects/checkpoint!)
+        (effects/persist! {:events [ben] :snapshot (after anna ben)})
+        (<! (timeout 300))
+        (is (nil? (get-in @rf-db/app-db [:ui :persist-failure])))
+        (is (= #{"Anna" "Ben"}
+               (names (snapshot-tail/restore (<! (k/get-in store [:snapshot]))
+                                             (<! (k/get-in store [:snapshot-tail]))))))
+        (done)))))

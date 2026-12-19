@@ -13,14 +13,18 @@
   :snapshot/through-event-id)
 
 (defn events-after
-  "The events of `tail` that come after `through-id`. A tail is only ever trimmed up to a written
-  snapshot, so if `through-id` is not in it at all, every event in it is newer."
+  "The events of `tail` that come after `through-id`, as a plain vector. A tail is only ever
+  trimmed up to a written snapshot, so if `through-id` is not in it at all, every event in it is
+  newer.
+
+  The result is written back to konserve, whose IndexedDB serializer (fressian) only knows the
+  standard collection types: a `subvec` here failed every checkpoint with 'no handler for tag'."
   [tail through-id]
   (let [tail (vec tail)
         idx  (when through-id
                (first (keep-indexed #(when (= through-id (:event/id %2)) %1) tail)))]
     (if idx
-      (subvec tail (inc idx))
+      (into [] (drop (inc idx)) tail)
       tail)))
 
 (defn stored-form
