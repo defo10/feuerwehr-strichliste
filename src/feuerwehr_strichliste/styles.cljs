@@ -790,7 +790,9 @@
      :pointer-events "none"
      :animation      "modal-in 0.2s ease"}
     ["&.rfid-toast--error" {:background "var(--color-primary)"
-                            :color      "var(--color-on-primary)"}]]
+                            :color      "var(--color-on-primary)"}]
+    ["&.rfid-toast--info" {:background "var(--color-surface)"
+                           :color      "var(--color-on-surface)"}]]
 
    [:.confirm-overlay
     {:position        "fixed"

@@ -137,6 +137,9 @@
         pending-top-up  (re-frame/subscribe [::top-up-subs/pending-top-up])
         top-up-editing? (re-frame/subscribe [::top-up-subs/top-up-editing?])
         pending-rfid    (re-frame/subscribe [::auth-subs/pending-rfid])
+        rfid-capture    (re-frame/subscribe [::auth-subs/rfid-capture])
+        reminder        (re-frame/subscribe [::top-up-subs/balance-reminder])
+        payment         (re-frame/subscribe [::top-up-subs/payment-instructions])
         drawer-open?    (r/atom false)]
     (fn []
       (let [user        @current-user
@@ -144,7 +147,9 @@
             tab         @active-tab
             admin?      (= :admin (:user/role user))
             stale       @staleness
-            rfid-string @pending-rfid]
+            pending     @pending-rfid
+            capture     @rfid-capture
+            debt        @reminder]
         [:div.overview-layout
          [:div.main-content
           (when (and admin? stale)
@@ -228,12 +233,39 @@
           (when @profile-open?
             [edit-user-form user :self
              #(re-frame/dispatch [::user-events/close-profile])])]
-         (when rfid-string
+         (when debt
+           [modal {:on-close #(re-frame/dispatch [::top-up-events/dismiss-balance-reminder])}
+            [:p.confirm-message
+             "Dein Guthaben ist im Minus: "
+             [:strong {:style {:color "var(--color-primary)"}} (format-balance debt)]]
+            [:p.confirm-message "Bitte überweise den offenen Betrag:"]
+            [payment-instructions @payment "confirm-message"]
+            [:div.confirm-actions
+             [:button.button.is-primary
+              {:on-click #(do (re-frame/dispatch [::top-up-events/dismiss-balance-reminder])
+                              (re-frame/dispatch [::top-up-events/open-top-up-form]))}
+              "Einzahlen"]
+             [:button.button.is-light
+              {:on-click #(re-frame/dispatch [::top-up-events/dismiss-balance-reminder])}
+              "Später"]]])
+         (when capture
+           [modal {:on-close #(re-frame/dispatch [::auth-events/cancel-rfid-capture])}
+            [:p.confirm-message
+             (case capture
+               :waiting        "Jetzt Chip an den Chip-Leser halten."
+               :already-linked "Dieser Chip ist bereits mit deinem Konto verknüpft.")]
+            [:div.confirm-actions
+             [:button.button.is-light
+              {:on-click #(re-frame/dispatch [::auth-events/cancel-rfid-capture])}
+              (case capture
+                :waiting        "Abbrechen"
+                :already-linked "OK")]]])
+         (when pending
            [modal {:on-close #(re-frame/dispatch [::auth-events/clear-pending-rfid])}
             [:p.confirm-message "Chip erkannt. Diesen Chip mit deinem Konto verknüpfen?"]
             [:div.confirm-actions
              [:button.button.is-primary
-              {:on-click #(re-frame/dispatch [::user-events/user-link-rfid rfid-string])}
+              {:on-click #(re-frame/dispatch [::user-events/user-link-rfid pending])}
               "Ja, verknüpfen"]
              [:button.button.is-light
               {:on-click #(re-frame/dispatch [::auth-events/clear-pending-rfid])}

@@ -2,7 +2,8 @@
   (:require [re-frame.core :as re-frame]
             [feuerwehr-strichliste.subs :as app-subs]
             [feuerwehr-strichliste.user.subs :as user-subs]
-            [feuerwehr-strichliste.domain.permissions :as permissions]))
+            [feuerwehr-strichliste.domain.permissions :as permissions]
+            [feuerwehr-strichliste.auth.db :as auth-db]))
 
 (re-frame/reg-sub
  ::top-ups-map
@@ -49,3 +50,27 @@
 (re-frame/reg-sub
  ::payment-instructions
  (fn [db _] (get-in db [:snapshot :payment-instructions])))
+
+(defn balance-reminder
+  "The negative balance to remind `user` of, or nil. Shown once per sign-in (`armed?`), never to
+  guests, and not while first-time PIN setup is open, which blocks the screen and must not get a
+  dialog on top."
+  [armed? user]
+  (let [balance (:user/balance user 0)]
+    (when (and armed?
+               (neg? balance)
+               (not= :guest (:user/role user))
+               (not (auth-db/pin-setup-required? user)))
+      balance)))
+
+(re-frame/reg-sub
+ ::balance-reminder-armed?
+ (fn [db _]
+   (get-in db [:ui :balance-reminder?])))
+
+(re-frame/reg-sub
+ ::balance-reminder
+ :<- [::balance-reminder-armed?]
+ :<- [::app-subs/current-user]
+ (fn [[armed? user] _]
+   (balance-reminder armed? user)))

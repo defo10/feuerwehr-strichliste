@@ -37,9 +37,29 @@
    (get user :user/balance 0)))
 
 (re-frame/reg-sub
+ ::persist-failure
+ (fn [db _]
+   (get-in db [:ui :persist-failure])))
+
+(re-frame/reg-sub
  ::activity-log
  (fn [db _]
    (get-in db [:ui :activity-log])))
+
+(defn top-up-requests-by-id
+  "The :balance/top-up-requested events of `event-log`, by :event/id — what a confirmation's
+  :top-up/request-id points at."
+  [event-log]
+  (into {}
+        (comp (filter #(= :balance/top-up-requested (:event/type %)))
+              (map (juxt :event/id identity)))
+        event-log))
+
+(re-frame/reg-sub
+ ::top-up-requests-by-id
+ :<- [::activity-log]
+ (fn [event-log _]
+   (top-up-requests-by-id event-log)))
 
 (re-frame/reg-sub
  ::user-events-for

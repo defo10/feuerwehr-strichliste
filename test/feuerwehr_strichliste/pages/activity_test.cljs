@@ -2,6 +2,7 @@
   (:require [cljs.test :refer-macros [deftest testing is]]
             [malli.core :as m]
             [feuerwehr-strichliste.schema.domain :as domain]
+            [feuerwehr-strichliste.subs :as subs]
             [feuerwehr-strichliste.pages.activity :as activity]))
 
 ;; DomainEvent is the source of truth for every event type the app can emit; its
@@ -24,3 +25,19 @@
     (let [stale (remove domain-event-types labeled-types)]
       (is (empty? stale)
           (str "labels for unknown event types: " (pr-str stale))))))
+
+(deftest the-log-shows-one-page-until-more-is-asked-for
+  (let [filters-a [#{} nil "2026-01-01" "2026-12-19" {:col :time :dir :desc}]
+        filters-b [#{:cart/checked-out} nil "2026-01-01" "2026-12-19" {:col :time :dir :desc}]]
+    (testing "a fresh page shows one page of rows"
+      (is (= activity/page-size (activity/visible-count nil filters-a))))
+    (testing "Mehr anzeigen extends the page for the same filters"
+      (is (= 400 (activity/visible-count {:view-key filters-a :count 400} filters-a))))
+    (testing "changing a filter or the sort goes back to one page"
+      (is (= activity/page-size (activity/visible-count {:view-key filters-a :count 400} filters-b))))))
+
+(deftest a-confirmation-finds-its-request-by-id
+  (let [request {:event/type :balance/top-up-requested :event/id "r1" :top-up/amount 2000}
+        other   {:event/type :auth/signed-out :event/id "x1"}]
+    (is (= {"r1" request} (subs/top-up-requests-by-id [request other])))
+    (is (= {} (subs/top-up-requests-by-id nil)))))

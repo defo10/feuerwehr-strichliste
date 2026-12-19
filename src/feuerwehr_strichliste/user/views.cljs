@@ -121,7 +121,8 @@
   the handler keeps the stored values — and a form left open while an admin edits the same user
   cannot write stale ones back."
   [user fields on-close]
-  [user-form {:initial      {:name   (:user/name user)
+  [:<>
+   [user-form {:initial      {:name   (:user/name user)
                              :role   (:user/role user)
                              :status (:user/status user)}
               :mode         :edit
@@ -137,4 +138,16 @@
                                    :role   role
                                    :status status
                                    :pin    pin})])
-                              (on-close))}])
+                              (on-close))}]
+   ;; a chip reader types like a keyboard, so a scan while the PIN field has focus lands in it;
+   ;; this button closes the drawer before asking for the chip, leaving no field to type into
+   (when (= fields :self)
+     [:div.form-field
+      [:label "Chip"]
+      [:button.button.is-light.is-fullwidth
+       {:type     "button"
+        :on-click (fn []
+                    (on-close)
+                    (re-frame/dispatch [::auth-events/start-rfid-capture]))}
+       [:span.icon.is-small [:i.fas.fa-id-card]]
+       [:span "Neuen Chip einlesen"]]])])

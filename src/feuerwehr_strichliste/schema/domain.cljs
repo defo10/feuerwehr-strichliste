@@ -106,6 +106,12 @@
   (or (= :guest role)
       (not-any? :guest/reference history)))
 
+(def RfidDigest
+  "An HMAC of a chip number under one tablet's key: `<key-id>:<hex>` (see auth.chip-digest)."
+  [:and {:gen/gen (gen/return (str "0a1b2c3d:" (apply str (repeat 64 "f"))))}
+   string?
+   [:re #"^[0-9a-f]{8}:[0-9a-f]{64}$"]])
+
 (def User
   [:and
    [:map
@@ -115,6 +121,8 @@
     ;; absent until the user sets a PIN on first sign-in; :guest accounts may stay pinless
     [:user/pin-hash  {:optional true} [:string {:gen/gen (gen/return "$2b$10$fSviXQEHvZ/dHtwvKUREbOFZcc9Recla6YM4vFMmgbLb9hyNLpij.")}]]
     [:user/rfid-hash {:optional true} string?]
+    ;; absent for chips linked before digests existed, until their first chip sign-in
+    [:user/rfid-digest {:optional true} RfidDigest]
     [:user/status    [:enum :active :inactive]]
     ;; signed balance in cents; may go negative
     [:user/balance   {:gen/gen (gen/return 0)} int?]
@@ -187,6 +195,16 @@
    [:event/timestamp string?]
    [:event/actor     string?]
    [:event/type      [:= :auth/signed-out]]])
+
+;; A chip sign-in that had to fall back to bcrypt records the chip's current digest, so the next
+;; sign-in is a lookup. The actor records it for themselves, like :auth/pin-set.
+(def UserRfidDigestRecordedEvent
+  [:map
+   [:event/id         string?]
+   [:event/timestamp  string?]
+   [:event/actor      string?]
+   [:event/type       [:= :user/rfid-digest-recorded]]
+   [:user/rfid-digest RfidDigest]])
 
 (def AuthPinSetEvent
   [:map
@@ -289,6 +307,9 @@
    [:user/status     [:enum :active :inactive]]
    [:user/pin-hash   {:optional true} string?]
    [:user/rfid-hash  {:optional true} string?]
+   ;; Only ever alongside :user/rfid-hash. An event that links a chip without a digest clears the
+   ;; old one, so the previous chip cannot keep signing in through it.
+   [:user/rfid-digest {:optional true} RfidDigest]
    ;; Audit only — the reducer ignores it. Present exactly when this event renamed the user, so
    ;; its presence is what marks an update as a rename; every other :user/updated omits it.
    ;; Optional, and it must stay that way: events written before this field existed are already
@@ -356,6 +377,7 @@
   [:multi {:dispatch :event/type}
    [:user/created              UserCreatedEvent]
    [:user/updated              UserUpdatedEvent]
+   [:user/rfid-digest-recorded UserRfidDigestRecordedEvent]
    [:item/created              ItemCreatedEvent]
    [:item/edited               ItemEditedEvent]
    [:item/stock-corrected      ItemStockCorrectedEvent]

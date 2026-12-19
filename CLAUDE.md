@@ -59,8 +59,8 @@ log written six months ago hits this code?_
 | Delete or rename an event type                        | `reduce-event` has no `:default` method — the old events are still in the log, and the next replay throws on them.                                                      |
 | Rename or repurpose a field on an existing event      | Old events keep the old key. A repurposed key means one thing before release N and another after, and the log contains both — Curly's Law, with no way to fix it later. |
 | Make an existing event field required                 | Retroactively invalidates every event already written without it.                                                                                                       |
-| Add a required key to `Snapshot`                      | `::initialize-from-storage` loads the persisted snapshot **verbatim**, with no migration step, so the stored shape must satisfy the current schema on the next launch.  |
-| Rename a konserve key                                 | Orphans the data behind it. The layout is permanent: `:event-log`, `[:snapshot]`, `[:item-images …]`, `[:sync :config]`, `[:sync :last-event-id]`.                      |
+| Add a required key to `Snapshot`                      | `::initialize-from-storage` loads the persisted snapshot **verbatim** (plus the tail replayed on top), with no migration step, so the stored shape must satisfy the current schema on the next launch. |
+| Rename a konserve key                                 | Orphans the data behind it. The layout is permanent: `:event-log`, `[:snapshot]`, `[:item-images …]`, `[:sync :config]`, `[:sync :last-event-id]`, `[:auth :chip-key]`, `[:snapshot-tail]`. |
 | Rename or drop a `:user/role` or `:user/status` value | Both are persisted in the snapshot _and_ in historical events.                                                                                                          |
 | Edit an applied Supabase migration                    | The hosted project has already run it. Migrations are forward-only — add a new file.                                                                                    |
 | Rewrite or drop events to fix a mistake               | The log is append-only by design. Correct with a **compensating event**.                                                                                                |
@@ -386,15 +386,30 @@ re-frame command handler
                         ↓
                persist! effect handler (async)
                  1. append event' to konserve log
-                 2. persist domain' snapshot to konserve
+                 2. append event' to [:snapshot-tail]; keep domain' in memory
                  3. dispatch [:sync/schedule-flush]  → Supabase replication, debounced
+               (back on the home screen: :checkpoint-snapshot! writes domain', trims the tail)
                         ↓
-               on error → dispatch [:error :errors/persist-failed message]
+               on error → halt all writing, dispatch [:persist/failed message]
 ```
 
-Steps 1 and 2 are sequential: event before snapshot. This preserves the invariant that replaying the log reproduces the snapshot. Step 3 runs only after the local write succeeded — replication is strictly downstream of persistence and can never fail a domain command.
+Steps 1 and 2 are sequential: log before tail. The full snapshot is **not** written per event —
+it holds every user's history, and writing it on every tap froze the UI for longer the older the
+log grew. It is written at a checkpoint, when the app returns to the home screen (between users),
+marked with `:snapshot/through-event-id`; the tail is then trimmed to the events after that id. At
+launch `snapshot-tail/restore` replays the tail events after that id on top of the stored
+snapshot, so a crash at any point loses nothing that reached the tail and counts nothing twice.
+Replaying the log still reproduces the snapshot. Step 3 runs only after the local write succeeded — replication is strictly downstream of persistence and can never fail a domain command.
 
 The UI updates via `:db` before konserve writes complete. On a local-only app, storage writes are near-certain to succeed. The worst case — tablet dies mid-write — loses the last action.
+
+**A failed write is never silent.** konserve reports failure by _returning_ an error, so every
+write result is checked (`written!`). Writes are serialized in command order, and the first
+failure halts all further writing — a later event may depend on the lost one — and puts up
+`persist-failure-overlay`: a blocking, non-dismissable warning to stop using the tablet and inform
+Maik or Daniel. `[:ui :persist-failure]` is deliberately separate from `[:ui :error]`, which any
+later error would overwrite and which can be closed. Only a reload clears it, starting again from
+what konserve holds.
 
 ---
 
@@ -424,24 +439,12 @@ A command handler:
        {:db (assoc-in db [:ui :error] {:type :errors/not-allowed :message "Not allowed"})}))))
 ```
 
-The persist effect (pure async IO — no db access):
-
-```clojure
-(re-frame/reg-fx
- :persist!
- (fn [{:keys [events snapshot]}]
-   (go
-     (try
-       (doseq [event events]
-         (<! (k/append @storage/store :event-log event)))
-       (<! (k/assoc-in @storage/store [:snapshot] snapshot))
-       ;; the log grew, so the Supabase replica is behind
-       (re-frame/dispatch [:sync/schedule-flush])
-       (catch :default e
-         (re-frame/dispatch [:error :errors/persist-failed (.-message e)])
-         (when config/debug?
-           (js/setTimeout #(throw e) 0)))))))
-```
+The persist effect (pure async IO — no db access) is `domain.effects/persist!`: it appends each
+event (and adds it to the in-memory `event-log` mirror only once konserve has it), appends the
+events to `[:snapshot-tail]`, keeps the snapshot for the next checkpoint, then schedules a sync
+flush. Every write — persist and checkpoint — goes through one queue (`enqueue-write!`) and must
+yield `:written`; see the failure rules above. Command handlers still pass `:snapshot` to
+`:persist!` as before.
 
 ---
 
@@ -493,10 +496,18 @@ The event log lives in konserve only — not in the snapshot.
 
 ### Persistence with Konserve
 
-Konserve stores two things:
+Konserve stores three things:
 
 1. **Event log** — ordered list of all domain events, append-only (`k/append store :event-log event`)
-2. **Snapshot** — current materialized state, a cache (`k/assoc-in store [:snapshot] snapshot`)
+2. **Snapshot** — materialized state as of the last checkpoint, a cache (`[:snapshot]`, carrying
+   `:snapshot/through-event-id`, which `restore` strips)
+3. **Snapshot tail** — the events since that checkpoint (`[:snapshot-tail]`), replayed at launch
+
+**Never read the log with `k/reduce-log` directly — use `event-log/events`.** konserve keeps the
+log as a linked list, one IndexedDB read per event, so a full read takes seconds at a few thousand
+events. `domain/event_log.cljs` mirrors it in memory: read once (started at launch), then extended
+by `:persist!` via `event-log/append!` after each successful `k/append`. The sync flush and the
+activity page both read the mirror.
 
 The backend is IndexedDB in both dev and prod (`storage/init!`), so local data survives a reload.
 To start from scratch in the REPL: `(storage/clear-store! #(.reload js/location))` — see the
@@ -514,6 +525,17 @@ If the snapshot is lost or corrupted, rebuild by replaying the log with **`reduc
 (defn rebuild-snapshot [event-log]
   (reduce reducer/reduce-event reducer/empty-snapshot event-log))
 ```
+
+---
+
+### Chip sign-in
+
+A scan arrives as the chip number plus its digest (`auth/chip_digest.cljs`: HMAC-SHA256 under the
+tablet-only key, `<key-id>:<hex>`; nil if the key is unavailable). `auth/chip.cljs` looks the
+digest up directly; only users whose digest is missing or from another key are checked by bcrypt
+(~70–300 ms each), behind a "Chip wird geprüft…" toast, and a bcrypt match records the current
+digest. Linking a chip writes hash and digest together, and a link without a digest **clears** the
+old digest — otherwise a replaced chip would keep signing in.
 
 ---
 
@@ -574,8 +596,9 @@ Triggered by a **5s debounce after any `:persist!`**, a **5-minute interval**, t
 interval and the listener.
 
 1. Guard: connected, not already `:syncing`, not `:blocked`.
-2. `k/reduce-log` the whole log; drop everything up to and including `[:sync :last-event-id]`. A
-   watermark not present in the log means push everything — the primary key makes that safe.
+2. Take the whole log from the in-memory mirror (`event-log/events`); drop everything up to and
+   including `[:sync :last-event-id]`. A watermark not present in the log means push everything —
+   the primary key makes that safe.
 3. Chunk the remainder into batches of 500 and push them **in order**, one `append_events` RPC each.
 4. Persist the watermark after each chunk that lands, so a crash mid-backfill resumes rather than
    restarting.
@@ -634,11 +657,18 @@ event, so it is the first thing the backfill pushes.
 - **PIN and RFID hashes leave the tablet**, pushed as-is so a restore is transparent. A 4-digit PIN
   behind a leaked bcrypt hash is brute-forced in seconds; what protects it is that the database is
   yours alone — RLS blocks all reads and the `service_role` key never leaves your machine.
+- **Chip digests leave the tablet too, the key does not.** `:user/rfid-digest` is an HMAC of the
+  chip number under `[:auth :chip-key]`, a key generated on the tablet and never put in an event —
+  so the backup alone cannot be used to recover chip numbers. A restored tablet has a new key: each
+  member's first chip sign-in falls back to bcrypt and records a fresh digest
+  (`:user/rfid-digest-recorded`). See `auth/chip.cljs`.
 - **Item images are not backed up** — they are konserve blobs outside the event log, so a restored
   tablet has correct balances and complete history but placeholder images.
 - **No in-app restore.** The tablet is write-only by design, so restoring means an admin dump plus an
   out-of-band seed.
-- **The whole log is scanned on every flush** — O(n), nothing at a few thousand events a year.
+- **The whole log is read from IndexedDB once per launch** into memory (`event-log`) — a few
+  seconds in the background at ~6000 events, growing with the log. Every flush after that is an
+  in-memory scan.
 - **Tablet clock skew lands in `occurred_at`**; `synced_at` is server-side and authoritative for
   "when we got it".
 

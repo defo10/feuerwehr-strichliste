@@ -10,16 +10,29 @@
 
 (defonce store (atom nil))
 
+(defn- read! [store path]
+  (let [ch (k/get-in store path)]
+    (go
+      (let [value (<! ch)]
+        ;; a failed read must not pass for "nothing stored": starting from an empty state would
+        ;; hide every member and balance, and the next write would build on it
+        (when (instance? js/Error value)
+          (throw value))
+        value))))
+
 (defn init!
-  "Initializes the store and calls on-ready with persisted snapshot or nil.
-   on-ready receives {:snapshot ...} if data exists, else nil."
+  "Initializes the store and calls on-ready with what is persisted, or nil on a fresh tablet.
+   on-ready receives {:snapshot ... :tail [...]}: the snapshot as of the last checkpoint (nil
+   before the first one) and the events written since (see domain.snapshot-tail)."
   [on-ready]
   (go
     (if (<! (k/store-exists? idb-config {:sync? false}))
       (do
         (reset! store (<! (k/connect-store idb-config {:sync? false})))
-        (let [snapshot (<! (k/get-in @store [:snapshot]))]
-          (on-ready (when snapshot {:snapshot snapshot}))))
+        (let [snapshot (<! (read! @store [:snapshot]))
+              tail     (<! (read! @store [:snapshot-tail]))]
+          (on-ready (when (or snapshot (seq tail))
+                      {:snapshot snapshot :tail (vec tail)}))))
       (do
         (reset! store (<! (k/create-store idb-config {:sync? false})))
         (on-ready nil)))))

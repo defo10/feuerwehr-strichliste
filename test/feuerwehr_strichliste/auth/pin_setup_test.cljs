@@ -106,7 +106,7 @@
       (testing "and works again once the PIN is set"
         (enter-setup-pin! "1234")
         (re-frame/dispatch-sync [::auth-events/rfid-input "0123456789"])
-        (is (= "0123456789" (get-in @rf-db/app-db [:ui :pending-rfid])))))))
+        (is (= {:chip "0123456789" :digest nil} (get-in @rf-db/app-db [:ui :pending-rfid])))))))
 
 (deftest pin-set-event-validates
   (testing ":auth/pin-set round-trips through the DomainEvent multi-schema"
