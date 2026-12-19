@@ -1,4 +1,4 @@
-const CACHE = 'strichliste-0951138';
+const CACHE = 'strichliste-003ca1a';
 
 const PRECACHE = ['/', '/index.html', '/js/compiled/app.js', '/icon.svg'];
 
